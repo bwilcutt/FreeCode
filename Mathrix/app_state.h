@@ -13,6 +13,7 @@
  *************************************************************/
 
 #include <gtk/gtk.h>
+#include <stdio.h>
 #include "module_desc.h"
 
 #define MATHRIX_VERSION  "1.2.0"
@@ -32,6 +33,8 @@
  *   current_module  — descriptor of the active module, or NULL
  *   parse_version   — version string returned by parse
  *   response_buf    — scratch buffer for pipe_recv responses
+ *   out_file        — file the output is also saved to, or NULL
+ *   out_path        — that file's path, for the status bar
  *************************************************************/
 typedef struct
 {
@@ -44,6 +47,8 @@ typedef struct
     const ModuleDesc *current_module;
     char              parse_version[32];
     char              response_buf[RESPONSE_BUFSIZE];
+    FILE             *out_file;
+    char              out_path[1024];
 } AppState;
 
 /*************************************************************
@@ -90,5 +95,33 @@ void app_output_append(const char *text);
  * Description: Clears the output panel text view.
  *************************************************************/
 void app_output_clear(void);
+
+/*************************************************************
+ * Function:    app_output_save_open
+ * Input:       path (const char*) — file to save the output to
+ * Output:      gboolean — TRUE if the file is open and recording
+ * Description: From now on everything app_output_append() puts
+ *              on the calculation screen also goes into this
+ *              file.  Replaces the file if it already exists
+ *              (the file picker has already asked).  Closes any
+ *              file that was open before.
+ *************************************************************/
+gboolean app_output_save_open(const char *path);
+
+/*************************************************************
+ * Function:    app_output_save_close
+ * Input:       void
+ * Output:      void
+ * Description: Stops saving and closes the file.  Safe to call
+ *              when no file is open.
+ *************************************************************/
+void app_output_save_close(void);
+
+/*************************************************************
+ * Function:    app_output_saving
+ * Input:       void
+ * Output:      gboolean — TRUE while output is being saved
+ *************************************************************/
+gboolean app_output_saving(void);
 
 #endif /* APP_STATE_H */

@@ -27,6 +27,8 @@ static void     on_manual          (GSimpleAction *action, GVariant *param,
                                     gpointer user_data);
 static void     on_clear           (GSimpleAction *action, GVariant *param,
                                     gpointer user_data);
+static void     on_save_output     (GSimpleAction *action, GVariant *param,
+                                    gpointer user_data);
 static void     on_quit            (GSimpleAction *action, GVariant *param,
                                     gpointer user_data);
 static const char *resolve_parse_path(char *out, size_t outlen);
@@ -465,6 +467,14 @@ static const char *CSS =
    MENU BAR
    ═══════════════════════════════════════════════════════════ */
 
+/* the File menu, kept so "Save output…" can turn into "Close output"
+   and back — a GMenu item's label can't be changed in place, only
+   swapped for a new item */
+static GMenu *g_file_menu = NULL;
+
+#define SAVE_LABEL   "Save output…"
+#define CLOSE_LABEL  "Close output"
+
 /*************************************************************
  * Function:    build_menu_bar
  * Input:       box (GtkWidget*) — vertical box to append into
@@ -494,12 +504,14 @@ static void build_menu_bar(GtkWidget *box)
     int               i;
     int               j;
 
-    /* ── File menu ── */
+    /* ── File menu.  Item 0 is Save / Close output; the menu is kept
+          in g_file_menu so that item can be swapped ── */
     sub = g_menu_new();
+    g_menu_append(sub, SAVE_LABEL,     "app.saveout");
     g_menu_append(sub, "Clear output", "app.clear");
     g_menu_append(sub, "Quit",         "app.quit");
     g_menu_append_submenu(model, "File", G_MENU_MODEL(sub));
-    g_object_unref(sub);
+    g_file_menu = sub;                  /* our reference; never freed, lives as long as the app */
 
     /* ── Help menu ── */
     sub = g_menu_new();
@@ -963,16 +975,112 @@ static void on_clear(GSimpleAction *action, GVariant *param,
 }
 
 /*************************************************************
+ * Function:    set_save_menu_label
+ * Input:       saving (gboolean) — TRUE while a file is open
+ * Output:      void
+ * Description: Swaps File menu item 0 between "Save output…" and
+ *              "Close output".  Same action either way; the action
+ *              looks at whether a file is open to decide what to do.
+ *************************************************************/
+static void set_save_menu_label(gboolean saving)
+{
+    if (!g_file_menu) return;
+    g_menu_remove(g_file_menu, 0);
+    g_menu_insert(g_file_menu, 0, saving ? CLOSE_LABEL : SAVE_LABEL, "app.saveout");
+}
+
+/*************************************************************
+ * Function:    on_save_file_chosen
+ * Input:       source    (GObject*)      — the GtkFileDialog
+ *              result    (GAsyncResult*) — the user's choice
+ *              user_data (gpointer)      — unused
+ * Output:      void
+ * Description: The file picker closed.  A file: open it and start
+ *              saving.  Cancel: nothing changes.
+ *************************************************************/
+static void on_save_file_chosen(GObject *source, GAsyncResult *result,
+                                gpointer user_data)
+{
+    GFile *file;
+    char  *path;
+
+    (void)user_data;
+    file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, NULL);
+    g_object_unref(source);
+    if (!file) return;                  /* cancelled — fine, nothing to do */
+
+    path = g_file_get_path(file);
+    g_object_unref(file);
+    if (!path)
+    {
+        app_status_set("That location can't be written to — pick a folder on this computer");
+        return;
+    }
+
+    if (app_output_save_open(path))
+    {
+        set_save_menu_label(TRUE);
+        app_status_set("Saving output to %s", path);
+    }
+    else
+        app_status_set("Could not open %s for writing — check the folder's permissions", path);
+    g_free(path);
+}
+
+/*************************************************************
+ * Function:    on_save_output
+ * Input:       action    (GSimpleAction*) — unused
+ *              param     (GVariant*)      — unused
+ *              user_data (gpointer)       — unused
+ * Output:      void
+ * Description: File → Save output… / Close output.  Not saving:
+ *              open a file picker; everything that appears on the
+ *              calculation screen from then on also goes into the
+ *              chosen file.  Saving: close the file.
+ *************************************************************/
+static void on_save_output(GSimpleAction *action, GVariant *param,
+                           gpointer user_data)
+{
+    AppState      *st = app_state_get();
+    GtkFileDialog *dialog;
+    char           path[sizeof(st->out_path)];
+
+    (void)action;
+    (void)param;
+    (void)user_data;
+
+    /* ── already saving: this is Close output ── */
+    if (app_output_saving())
+    {
+        g_strlcpy(path, st->out_path, sizeof(path));
+        app_output_save_close();
+        set_save_menu_label(FALSE);
+        app_status_set("Output saved to %s", path);
+        return;
+    }
+
+    /* ── pick a file; the dialog is freed in on_save_file_chosen ── */
+    dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, "Save output to");
+    gtk_file_dialog_set_modal(dialog, TRUE);
+    gtk_file_dialog_set_initial_name(dialog, "mathrix_output.txt");
+    gtk_file_dialog_save(dialog, GTK_WINDOW(st->window), NULL,
+                         on_save_file_chosen, NULL);
+}
+
+/*************************************************************
  * Function:    on_quit
  * Input:       action    (GSimpleAction*) — unused
  *              param     (GVariant*)      — unused
  *              user_data (gpointer)       — the GtkApplication
  * Output:      void
- * Description: Closes the pipe and quits the application.
+ * Description: Closes the saved-output file (if any) and the
+ *              pipe, then quits the application.
  *************************************************************/
 static void on_quit(GSimpleAction *action, GVariant *param,
                     gpointer user_data)
 {
+    app_output_save_close();            /* finish the saved file, if any */
     pipe_close();
     g_application_quit(G_APPLICATION(user_data));
 }
@@ -1125,6 +1233,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
         { "about",  on_about,  NULL, NULL, NULL },
         { "manual", on_manual, NULL, NULL, NULL },
         { "clear",  on_clear,  NULL, NULL, NULL },
+        { "saveout", on_save_output, NULL, NULL, NULL },
         { "quit",   on_quit,   NULL, NULL, NULL },
         { "module", on_module_selected, "s", NULL, NULL },
     };
@@ -1187,8 +1296,8 @@ static void on_activate(GtkApplication *app, gpointer user_data)
  * Output:      int — exit status
  * Description: Creates the GtkApplication, connects the
  *              activate signal, and runs the GTK main loop.
- *              pipe_close() is called on exit to cleanly
- *              shut down the parse subprocess.
+ *              On exit the saved-output file (if any) is closed
+ *              and pipe_close() cleanly shuts down parse.
  *************************************************************/
 int main(int argc, char *argv[])
 {
@@ -1199,6 +1308,7 @@ int main(int argc, char *argv[])
                                G_APPLICATION_NON_UNIQUE);
     g_signal_connect(app, "activate", G_CALLBACK(on_activate), NULL);
     status = g_application_run(G_APPLICATION(app), argc, argv);
+    app_output_save_close();            /* window closed with a file still open */
     pipe_close();
     g_object_unref(app);
     return status;

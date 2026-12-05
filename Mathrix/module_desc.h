@@ -91,7 +91,9 @@ typedef enum
     PLOT_NAVIER,
     PLOT_CHANNEL,
     PLOT_SCHRODINGER,
-    PLOT_SLITTEST
+    PLOT_SLITTEST,
+    PLOT_BLDC,
+    PLOT_STEPPER
 } PlotType;
 
 /* ═══════════════════════════════════════════════════════════

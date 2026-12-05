@@ -50,10 +50,20 @@ void app_status_set(const char *fmt, ...)
  * Output:      void
  * Description: Appends text to the output view and scrolls
  *              to the end so the latest result is visible.
+ *              While File → Save output is on, the same text
+ *              also goes into the chosen file.
  *************************************************************/
 void app_output_append(const char *text)
 {
     GtkTextIter end;
+
+    /* saving to a file: write it there too, and flush now — output
+       that dies with a crash in a stdio buffer was never saved */
+    if (g_state.out_file && text)
+    {
+        fputs(text, g_state.out_file);
+        fflush(g_state.out_file);
+    }
 
     if (!g_state.output_buf) return;
     gtk_text_buffer_get_end_iter(g_state.output_buf, &end);
@@ -80,4 +90,57 @@ void app_output_clear(void)
 {
     if (!g_state.output_buf) return;
     gtk_text_buffer_set_text(g_state.output_buf, "", -1);
+}
+
+/*************************************************************
+ * Function:    app_output_save_open
+ * Input:       path (const char*) — file to save the output to
+ * Output:      gboolean — TRUE if the file is open and recording
+ * Description: Opens (replacing) the file and writes a dated
+ *              first line, so a saved file says when it was made.
+ *              Any file already open is closed first.
+ *************************************************************/
+gboolean app_output_save_open(const char *path)
+{
+    GDateTime *now;
+    char      *stamp;
+
+    app_output_save_close();
+
+    g_state.out_file = fopen(path, "w");
+    if (!g_state.out_file) return FALSE;
+    g_strlcpy(g_state.out_path, path, sizeof(g_state.out_path));
+
+    /* first line: who and when */
+    now   = g_date_time_new_now_local();
+    stamp = g_date_time_format(now, "%Y-%m-%d %H:%M:%S");
+    fprintf(g_state.out_file, "Mathrix v%s output — saved %s\n\n", MATHRIX_VERSION, stamp);
+    fflush(g_state.out_file);
+    g_free(stamp);
+    g_date_time_unref(now);
+    return TRUE;
+}
+
+/*************************************************************
+ * Function:    app_output_save_close
+ * Input:       void
+ * Output:      void
+ * Description: Stops saving and closes the file.
+ *************************************************************/
+void app_output_save_close(void)
+{
+    if (!g_state.out_file) return;
+    fclose(g_state.out_file);
+    g_state.out_file    = NULL;
+    g_state.out_path[0] = '\0';
+}
+
+/*************************************************************
+ * Function:    app_output_saving
+ * Input:       void
+ * Output:      gboolean — TRUE while output is being saved
+ *************************************************************/
+gboolean app_output_saving(void)
+{
+    return g_state.out_file != NULL;
 }

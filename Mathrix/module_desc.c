@@ -17,6 +17,8 @@ static const char *pid_mode_choices[]   = { "sim", "step", "tune", "reset", NULL
 static const char *pid_type_choices[]   = { "PID", "PI", "P", NULL };
 static const char *pid_method_choices[] = { "zn", "znol", "cc", NULL };
 static const char *sch_units_choices[]  = { "au", "ev", NULL };
+static const char *step_ms_choices[]    = { "1", "2", "4", "8", "16", "32", "64", "128", "256", NULL };
+static const char *step_prof_choices[]  = { "trap", "scurve", NULL };
 
 /* ═══════════════════════════════════════════════════════════
    DESCRIPTOR TABLE
@@ -548,6 +550,136 @@ const ModuleDesc modules[] =
         },
         9,
         1, PLOT_LINE, "PID Simulation — Process Variable"
+    },
+
+    /* ── Brushless DC Motor ────────────────────────────────── */
+    {
+        "bldc",
+        "Brushless DC Motor",
+        "Control Systems",
+        "Field-oriented control of a brushless DC motor: it spins up to the "
+        "speed you ask for, then a load lands on it part way through.  Leave "
+        "the speed loop gains blank and they are worked out for you",
+        {
+            { "R",     "Phase resistance",   "Ω",          PT_SCALAR, NULL, "0.5",    0,
+              "Resistance of one phase winding (datasheet: phase-to-phase ÷ 2)" },
+            { "L",     "Phase inductance",   "H",          PT_SCALAR, NULL, "0.0005", 0,
+              "Inductance of one phase winding (datasheet: phase-to-phase ÷ 2)" },
+            { "Kt",    "Torque constant",    "N·m/A",      PT_SCALAR, NULL, "0.05",   0,
+              "Torque per amp of current" },
+            { "P",     "Pole pairs",         "",           PT_SCALAR, NULL, "4",      0,
+              "Number of magnet poles divided by 2" },
+            { "J",     "Inertia",            "kg·m²",      PT_SCALAR, NULL, "5e-5",   0,
+              "Rotor inertia plus whatever is bolted to the shaft" },
+            { "B",     "Friction",           "N·m·s/rad",  PT_SCALAR, NULL, "1e-5",   0,
+              "Drag that grows with speed (bearings, air)" },
+            { "Vdc",   "Supply voltage",     "V",          PT_SCALAR, NULL, "24",     0,
+              "DC supply to the drive; it sets the top speed" },
+            { "Imax",  "Current limit",      "A",          PT_SCALAR, NULL, "10",     0,
+              "Most current the drive will give; it sets the peak torque" },
+            { "rpm",   "Speed command",      "rpm",        PT_SCALAR, NULL, "2000",   0,
+              "Speed to run at; negative runs it backwards" },
+            { "load",  "Load torque",        "N·m",        PT_SCALAR, NULL, "0.1",    0,
+              "Torque that suddenly lands on the shaft part way through" },
+            { "tload", "Load time",          "s",          PT_SCALAR, NULL, NULL,     0,
+              "When the load lands (blank = half way through the run)" },
+            { "t",     "Run time",           "s",          PT_SCALAR, NULL, "0.5",    0,
+              "How long to run the motor" },
+            { "bwi",   "Current loop speed", "Hz",         PT_SCALAR, NULL, "1000",   0,
+              "How fast the current loops react.  Higher is snappier and needs "
+              "a faster drive" },
+            { "bws",   "Speed loop speed",   "Hz",         PT_SCALAR, NULL, "50",     0,
+              "How fast the speed loop reacts.  Keep it at least 5 times below "
+              "the current loop" },
+            { "Kps",   "Speed loop Kp",      "",           PT_SCALAR, NULL, NULL,     0,
+              "Leave blank to work it out from the speed loop speed" },
+            { "Kis",   "Speed loop Ki",      "",           PT_SCALAR, NULL, NULL,     0,
+              "Leave blank to work it out from the speed loop speed" },
+        },
+        16,
+        {
+            { "bldc_rise",    "Rise time (10% to 90%)",            "s",    0, ""  },
+            { "bldc_over",    "Overshoot",                         "%",    0, ""  },
+            { "bldc_settle",  "Settled within 2% by (-1 = never)", "s",    0, ""  },
+            { "bldc_dip",     "Speed dip when the load lands",     "rpm",  0, ""  },
+            { "bldc_recover", "Back within 2% after (-1 = never)", "s",    0, ""  },
+            { "bldc_sserr",   "Final speed error",                 "rpm",  0, ""  },
+            { "bldc_ipeak",   "Peak current",                      "A",    0, ""  },
+            { "bldc_power",   "Shaft power at the end",            "W",    0, ""  },
+            { "bldc_eff",     "Efficiency at the end",             "%",    0, ""  },
+            { "bldc_vsat",    "Ran out of voltage (1 = yes)",      "",     0, ""  },
+            { "bldc_rpm_max", "Top speed on this supply",          "rpm",  0, ""  },
+            { "bldc_Tpeak",   "Peak torque at the current limit",  "N·m",  0, ""  },
+            { "bldc_Kps",     "Speed loop Kp used",                "",     0, ""  },
+            { "bldc_Kis",     "Speed loop Ki used",                "",     0, ""  },
+            { "bldc_t",       "Time",                              "s",    1, "x" },
+            { "bldc_speed",   "Speed",                             "rpm",  1, "y" },
+        },
+        16,
+        1, PLOT_BLDC, "Brushless DC Motor"
+    },
+
+    /* ── Stepping Motor ────────────────────────────────────── */
+    {
+        "stepper",
+        "Stepping Motor",
+        "Control Systems",
+        "A hybrid stepper moved open loop by a speed profile, in full, half or "
+        "micro steps.  Will it keep up, or lose steps?  Defaults are a common "
+        "NEMA 17 on a 24 V driver",
+        {
+            { "R",       "Phase resistance",  "Ω",          PT_SCALAR, NULL, "1.65",   0,
+              "Resistance of one coil (datasheet: resistance per phase)" },
+            { "L",       "Phase inductance",  "H",          PT_SCALAR, NULL, "0.0028", 0,
+              "Inductance of one coil (datasheet: inductance per phase)" },
+            { "hold",    "Holding torque",    "N·m",        PT_SCALAR, NULL, "0.45",   0,
+              "Datasheet holding torque, both coils on at rated current" },
+            { "Irated",  "Rated current",     "A",          PT_SCALAR, NULL, "1.7",    0,
+              "Datasheet rated current per phase" },
+            { "I",       "Drive current",     "A",          PT_SCALAR, NULL, "1.7",    0,
+              "Current the driver is set to.  More current, more torque, more heat" },
+            { "steps",   "Steps per rev",     "",           PT_SCALAR, NULL, "200",    0,
+              "Full steps per turn: 200 for a 1.8° motor, 400 for 0.9°" },
+            { "J",       "Inertia",           "kg·m²",      PT_SCALAR, NULL, "1e-5",   0,
+              "Rotor inertia plus whatever is bolted to the shaft" },
+            { "B",       "Friction",          "N·m·s/rad",  PT_SCALAR, NULL, "1e-4",   0,
+              "Drag that grows with speed" },
+            { "Vs",      "Supply voltage",    "V",          PT_SCALAR, NULL, "24",     0,
+              "Driver supply.  More voltage keeps the torque up at speed" },
+            { "ms",      "Microsteps",        "",           PT_CHOICE, step_ms_choices, "16", 0,
+              "Steps the driver cuts each full step into.  1 = full step, 2 = half step" },
+            { "move",    "Move",              "rev",        PT_SCALAR, NULL, "1",      0,
+              "How far to turn; negative turns the other way" },
+            { "rpm",     "Top speed",         "rpm",        PT_SCALAR, NULL, "300",    0,
+              "Fastest the profile goes (a short move may not get there)" },
+            { "accel",   "Acceleration",      "rpm/s",      PT_SCALAR, NULL, "3000",   0,
+              "How hard the profile speeds up and slows down" },
+            { "profile", "Profile",           "",           PT_CHOICE, step_prof_choices, "trap", 0,
+              "trap: straight ramps.  scurve: smooth ramps, gentler on the motor" },
+            { "load",    "Load torque",       "N·m",        PT_SCALAR, NULL, "0.05",   0,
+              "Friction the motor has to push against the whole move" },
+            { "bwi",     "Current loop speed","Hz",         PT_SCALAR, NULL, "2000",   0,
+              "How fast the driver's current control reacts" },
+        },
+        16,
+        {
+            { "step_ok",     "Kept up (1 = yes)",                   "",     0, ""  },
+            { "step_missed", "Full steps missed",                   "",     0, ""  },
+            { "step_err",    "Final position error",                "°",    0, ""  },
+            { "step_tsync",  "Lost step at (-1 = never)",           "s",    0, ""  },
+            { "step_angle",  "Worst lag (slips past 180)",          "° el", 0, ""  },
+            { "step_time",   "Move time",                           "s",    0, ""  },
+            { "step_rpm_pk", "Peak speed",                          "rpm",  0, ""  },
+            { "step_ipeak",  "Peak current",                        "A",    0, ""  },
+            { "step_tneed",  "Torque needed at peak",               "N·m",  0, ""  },
+            { "step_tavail", "Torque left at top speed (estimate)", "N·m",  0, ""  },
+            { "step_res",    "Step size",                           "°",    0, ""  },
+            { "step_Km",     "Torque constant",                     "N·m/A",0, ""  },
+            { "step_t",      "Time",                                "s",    1, "x" },
+            { "step_pos",    "Position",                            "°",    1, "y" },
+        },
+        14,
+        1, PLOT_STEPPER, "Stepping Motor"
     },
 
     /* ── Asteroid Impact Screening ─────────────────────────── */

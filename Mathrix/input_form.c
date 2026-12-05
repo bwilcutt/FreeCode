@@ -18,6 +18,8 @@
 #include "channel_graph.h"
 #include "slittest_graph.h"
 #include "schrodinger_graph.h"
+#include "bldc_graph.h"
+#include "stepper_graph.h"
 #include "asteroid_lookup.h"
 #include "pipe_mgr.h"
 
@@ -356,6 +358,8 @@ static void open_plot(const ModuleDesc *desc)
     else if (desc->plot_type == PLOT_CHANNEL)   graph_window_open_channel();
     else if (desc->plot_type == PLOT_SLITTEST)  graph_window_open_slittest();
     else if (desc->plot_type == PLOT_SCHRODINGER) graph_window_open_schrodinger();
+    else if (desc->plot_type == PLOT_BLDC)      graph_window_open_bldc();
+    else if (desc->plot_type == PLOT_STEPPER)   graph_window_open_stepper();
     else                                        graph_window_open(desc);
 
     /* no window opened (e.g. no data)?  don't let the report wander
