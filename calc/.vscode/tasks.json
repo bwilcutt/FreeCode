@@ -24,6 +24,8 @@
                 "Algo/idealgas.c",
                 "Algo/heatcond.c",
                 "Algo/pid.c",
+                "Algo/bldc.c",
+                "Algo/stepper.c",
                 "Algo/fft.c",
                 "Algo/asteroid.c",
                 "Algo/navier.c",

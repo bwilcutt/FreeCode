@@ -11,11 +11,66 @@
  *              When lo >= hi (i.e. user supplied no bounds) the value passes
  *              through unchanged because the defaults are -1e300 / +1e300.
  **************************************************************/
-static double pid_clamp(double v, double lo, double hi)
+double pid_clamp(double v, double lo, double hi)
 {
     if (v < lo) return lo;
     if (v > hi) return hi;
     return v;
+}
+
+/*************************************************************
+ * Function:    pid_ctl_init
+ * Input:       c (PidCtl*) — controller to set up
+ *              Kp, Ki, Kd (double) — gains
+ *              imin, imax (double) — integrator clamp
+ *              omin, omax (double) — output clamp
+ * Output:      void
+ * Description: Sets gains and limits, zeroes the memory and
+ *              marks the controller as not yet ticked.
+ **************************************************************/
+void pid_ctl_init(PidCtl *c, double Kp, double Ki, double Kd,
+                  double imin, double imax, double omin, double omax)
+{
+    c->Kp = Kp;   c->Ki = Ki;   c->Kd = Kd;
+    c->imin = imin;   c->imax = imax;
+    c->omin = omin;   c->omax = omax;
+    c->integral   = 0.0;
+    c->prev_err   = 0.0;
+    c->derivative = 0.0;
+    c->first      = 1;
+}
+
+/*************************************************************
+ * Function:    pid_update
+ * Input:       c     (PidCtl*) — controller
+ *              error (double)  — setpoint minus measurement
+ *              dt    (double)  — time since the last tick
+ * Output:      double — clamped controller output
+ * Description: One tick of the parallel (ideal) form
+ *                u = Kp*e + Ki*∫e dt + Kd*(e - e_prev)/dt
+ *              The integrator is clamped before use (anti-windup)
+ *              and the output is clamped after.  The first tick
+ *              has no derivative — there is no previous error yet,
+ *              and inventing one would kick the output for free.
+ **************************************************************/
+double pid_update(PidCtl *c, double error, double dt)
+{
+    double output;
+
+    /* integral, held inside its clamp so it can't wind up */
+    c->integral = pid_clamp(c->integral + error * dt, c->imin, c->imax);
+
+    /* derivative on error; zero on the very first tick or a bad dt */
+    c->derivative = (c->first || dt <= 0.0) ? 0.0 : (error - c->prev_err) / dt;
+
+    /* the control law itself, then saturation */
+    output = pid_clamp(c->Kp * error + c->Ki * c->integral + c->Kd * c->derivative,
+                       c->omin, c->omax);
+
+    /* remember for next time */
+    c->prev_err = error;
+    c->first    = 0;
+    return output;
 }
 
 /*************************************************************
@@ -48,8 +103,8 @@ static void pid_step(const char *args)
     double imin = -1e300, imax = 1e300;
     double omin = -1e300, omax = 1e300;
     int    found;
-    double integral, prev_err;
-    double error, derivative, output;
+    PidCtl ctl;
+    double error, output;
 
     parse_named_param(args, "Kp",   &Kp,   &found);
     parse_named_param(args, "Ki",   &Ki,   &found);
@@ -62,19 +117,19 @@ static void pid_step(const char *args)
     parse_named_param(args, "omin", &omin, &found);
     parse_named_param(args, "omax", &omax, &found);
 
-    /* Load persisted state */
-    integral = get_var("pid_integral");
-    prev_err = get_var("pid_prev_err");
+    /* Load persisted state — a step always has a previous error,
+       even if it is the zero left by "pid reset" */
+    pid_ctl_init(&ctl, Kp, Ki, Kd, imin, imax, omin, omax);
+    ctl.integral = get_var("pid_integral");
+    ctl.prev_err = get_var("pid_prev_err");
+    ctl.first    = 0;
 
     /* Control law */
-    error      = sp - pv;
-    integral   = pid_clamp(integral + error * dt, imin, imax);
-    derivative = (dt > 0.0) ? (error - prev_err) / dt : 0.0;
-    output     = pid_clamp(Kp * error + Ki * integral + Kd * derivative,
-                           omin, omax);
+    error  = sp - pv;
+    output = pid_update(&ctl, error, dt);
 
     /* Persist updated state */
-    set_var("pid_integral", integral);
+    set_var("pid_integral", ctl.integral);
     set_var("pid_prev_err", error);
     set_var("pid_error",    error);
     set_var("pid_out",      output);
@@ -85,8 +140,8 @@ static void pid_step(const char *args)
     printf("  Setpoint    : %g\n",  sp);
     printf("  Process var : %g\n",  pv);
     printf("  Error       : %g\n",  error);
-    printf("  Integral    : %g\n",  integral);
-    printf("  Derivative  : %g\n",  derivative);
+    printf("  Integral    : %g\n",  ctl.integral);
+    printf("  Derivative  : %g\n",  ctl.derivative);
     printf("  Output      : %g\n",  output);
     printf("  ──────────────────────────────────\n");
     printf("  $pid_out = %g\n\n", output);
@@ -130,8 +185,9 @@ static void pid_sim(const char *args)
     double omin = -1e300, omax = 1e300;
     int    found;
     int    n, i;
-    double pv, integral, prev_err;
-    double error, derivative, output;
+    double pv;
+    double error, output;
+    PidCtl ctl;
     double *pv_history;
     double *out_history;
     Matrix *pv_mat;
@@ -156,9 +212,10 @@ static void pid_sim(const char *args)
 
     n        = (int)n_d;
     pv       = pv0;
-    integral = 0.0;
-    prev_err = 0.0;
     output   = 0.0;
+
+    /* fresh controller: empty integrator, no derivative on tick 1 */
+    pid_ctl_init(&ctl, Kp, Ki, Kd, imin, imax, omin, omax);
 
     /* ── allocate history arrays (n+1 points including step 0) ── */
     pv_history  = malloc((n + 1) * sizeof(double));
@@ -189,13 +246,8 @@ static void pid_sim(const char *args)
 
     for (i = 1; i <= n; i++)
     {
-        error      = sp - pv;
-        integral   = pid_clamp(integral + error * dt, imin, imax);
-        derivative = (i == 1) ? 0.0 : (error - prev_err) / dt;
-        output     = pid_clamp(
-                         Kp * error + Ki * integral + Kd * derivative,
-                         omin, omax);
-        prev_err   = error;
+        error  = sp - pv;
+        output = pid_update(&ctl, error, dt);
 
         /* Euler plant update: pv[k+1] = pv[k] + (dt/tau)*(gain*u - pv[k]) */
         pv = pv + (dt / tau) * (gain * output - pv);
@@ -211,8 +263,8 @@ static void pid_sim(const char *args)
            "  ──────────────  ──────────────\n\n");
 
     /* ── store scalar end-state (backward compatible) ── */
-    set_var("pid_integral", integral);
-    set_var("pid_prev_err", prev_err);
+    set_var("pid_integral", ctl.integral);
+    set_var("pid_prev_err", ctl.prev_err);
     set_var("pid_out",      output);
     set_var("pid_pv",       pv);
 

@@ -13,6 +13,8 @@
 #include "idealgas.h"
 #include "heatcond.h"
 #include "pid.h"
+#include "bldc.h"
+#include "stepper.h"
 #include "csv.h"
 #include "fft.h"
 #include "asteroid.h"
@@ -1061,6 +1063,24 @@ void print_help()
         "\n"
         "    pid reset            zero $pid_integral and $pid_prev_err\n"
         "\n"
+        "  Brushless DC Motor  (field-oriented control, speed + dq current loops)\n"
+        "    bldc [R=<>] [L=<>] [Kt=<>] [P=<>] [J=<>] [B=<>] [Vdc=<>] [Imax=<>]\n"
+        "         [rpm=<>] [load=<>] [tload=<>] [t=<>] [bwi=<>] [bws=<>]\n"
+        "         [Kps=<>] [Kis=<>]\n"
+        "    bldc ?               full usage\n"
+        "    -> stores $bldc_rise, $bldc_over, $bldc_settle, $bldc_dip,\n"
+        "              $bldc_recover, $bldc_ipeak, $bldc_eff, $bldc_rpm_max\n"
+        "    -> traces $bldc_t, $bldc_speed, $bldc_id, $bldc_iq, $bldc_ia/ib/ic\n"
+        "\n"
+        "  Stepping Motor  (two-phase hybrid, open loop, full/half/micro steps)\n"
+        "    stepper [R=<>] [L=<>] [hold=<>] [Irated=<>] [I=<>] [steps=<>] [J=<>]\n"
+        "            [B=<>] [Vs=<>] [ms=<>] [move=<>] [rpm=<>] [accel=<>]\n"
+        "            [profile=trap|scurve] [load=<>] [bwi=<>]\n"
+        "    stepper ?            full usage\n"
+        "    -> stores $step_ok, $step_missed, $step_err, $step_tsync, $step_angle,\n"
+        "              $step_time, $step_ipeak, $step_tneed, $step_tavail, $step_res\n"
+        "    -> traces $step_t, $step_cmd, $step_pos, $step_spd, $step_ia, $step_ib\n"
+        "\n"
         "  ── Quantum Mechanics ─────────────────────────────────\n"
         "  Schrodinger Equation  (1D bound states; settings separated by commas)\n"
         "    schrodinger V=<preset|formula in $x>, [xmin=<>], [xmax=<>], [n=<>]\n"
@@ -1243,6 +1263,8 @@ int main()
 
         /* ── Control systems ── */
         if (strncmp(inputLine, "pid",         3)  == 0)    { run_pid(inputLine + 3);       continue; }
+        if (strncmp(inputLine, "bldc",        4)  == 0)    { run_bldc(inputLine + 4);      continue; }
+        if (strncmp(inputLine, "stepper",     7)  == 0)    { run_stepper(inputLine + 7);   continue; }
 
         /* ── Quantum mechanics ── */
         if (strncmp(inputLine, "schrodinger", 11) == 0)    { run_schrodinger(inputLine + 11); continue; }
