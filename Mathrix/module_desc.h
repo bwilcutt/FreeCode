@@ -93,7 +93,8 @@ typedef enum
     PLOT_SCHRODINGER,
     PLOT_SLITTEST,
     PLOT_BLDC,
-    PLOT_STEPPER
+    PLOT_STEPPER,
+    PLOT_NBODY
 } PlotType;
 
 /* ═══════════════════════════════════════════════════════════

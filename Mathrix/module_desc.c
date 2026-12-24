@@ -19,6 +19,9 @@ static const char *pid_method_choices[] = { "zn", "znol", "cc", NULL };
 static const char *sch_units_choices[]  = { "au", "ev", NULL };
 static const char *step_ms_choices[]    = { "1", "2", "4", "8", "16", "32", "64", "128", "256", NULL };
 static const char *step_prof_choices[]  = { "trap", "scurve", NULL };
+static const char *nbody_body_choices[] = { "none", "sun", "mercury", "venus", "earth", "moon",
+                                            "mars", "jupiter", "saturn", "uranus", "neptune",
+                                            "pluto", "asteroid", NULL };
 
 /* ═══════════════════════════════════════════════════════════
    DESCRIPTOR TABLE
@@ -739,6 +742,61 @@ const ModuleDesc modules[] =
         },
         10,
         1, PLOT_ASTEROID, "Asteroid — Distance from Earth"
+    },
+
+    /* ── N-Body Simulator ──────────────────────────────────── */
+    {
+        "nbody",
+        "N-Body Simulator",
+        "Astro",
+        "The Sun, planets and Moon all pulling on each other.  Add an asteroid "
+        "to see where it really goes, or change one body and see what happens "
+        "to the rest",
+        {
+            { "start", "Start date",        "",       PT_STRING, NULL, NULL, 0,
+              "Year-month-day, like 2029-04-13, or a Julian Date.  Blank = the "
+              "asteroid's epoch, or 9 June 2026 without one.  1900 to 2100" },
+            { "years", "Run for",           "years",  PT_SCALAR, NULL, "5",  0,
+              "How long to run, up to 100 years" },
+            { "body",  "What if: change",   "",       PT_CHOICE, nbody_body_choices, "none", 0,
+              "Pick a body to change, then set its mass or speed below" },
+            { "mass",  "Its mass",          "× real", PT_SCALAR, NULL, "1",  0,
+              "2 = twice as heavy, 0 = no gravity at all.  Not for the asteroid" },
+            { "speed", "Its speed",         "× real", PT_SCALAR, NULL, "1",  0,
+              "1.1 = ten percent faster, 0 = stopped dead.  Not for the Sun" },
+            { "a",     "Semi-major axis",   "AU",     PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: size of the orbit (JPL: a).  Leave all seven asteroid "
+              "fields blank to run without one" },
+            { "e",     "Eccentricity",      "",       PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: shape of the orbit, 0 = circle, must be below 1 (JPL: e)" },
+            { "i",     "Inclination",       "deg",    PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: tilt of the orbit (JPL: i)" },
+            { "om",    "Ascending node",    "deg",    PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: longitude of the ascending node (JPL: node, Omega)" },
+            { "w",     "Arg. of perihelion","deg",    PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: argument of perihelion (JPL: peri, omega)" },
+            { "M",     "Mean anomaly",      "deg",    PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: mean anomaly at the epoch (JPL: M)" },
+            { "epoch", "Epoch",             "JD",     PT_SCALAR, NULL, NULL, 0,
+              "Asteroid: date its numbers apply to, JD or MJD (JPL: Epoch)" },
+        },
+        12,
+        {
+            { "nbody_ran",       "Length of the run",                    "years",      0, ""  },
+            { "nbody_dmin",      "Closest to Earth (-1 = no asteroid)",  "km",         0, ""  },
+            { "nbody_dmin_ld",   "Closest to Earth",                     "LD",         0, ""  },
+            { "nbody_tca_d",     "Days to closest approach",             "days",       0, ""  },
+            { "nbody_vrel",      "Speed past Earth",                     "km/s",       0, ""  },
+            { "nbody_hit",       "Asteroid hits Earth (1 = yes)",        "",           0, ""  },
+            { "nbody_crash",     "Any collision (1 = yes)",              "",           0, ""  },
+            { "nbody_shift_e",   "What if: Earth moved by",              "million km", 0, ""  },
+            { "nbody_shift_max", "What if: furthest anyone moved",       "million km", 0, ""  },
+            { "nbody_err",       "Energy error (0 = perfect)",           "",           0, ""  },
+            { "nbody_t",         "Time from start",                      "days",       1, "x" },
+            { "nbody_x",         "Positions, one row per body",          "AU",         1, "y" },
+        },
+        12,
+        1, PLOT_NBODY, "N-Body Simulator"
     },
 
     /* ── Schrödinger Equation ──────────────────────────────── */

@@ -20,6 +20,7 @@
 #include "schrodinger_graph.h"
 #include "bldc_graph.h"
 #include "stepper_graph.h"
+#include "nbody_graph.h"
 #include "asteroid_lookup.h"
 #include "pipe_mgr.h"
 
@@ -165,9 +166,10 @@ void input_form_load(const ModuleDesc *desc, GtkWidget *form_box)
     gtk_widget_set_margin_bottom(sep, 8);
     gtk_box_append(GTK_BOX(form_box), sep);
 
-    /* ── asteroid only: pick a known asteroid and its orbit is
+    /* ── asteroid and nbody: pick a known asteroid and its orbit is
           downloaded into the fields below ── */
-    if (strcmp(desc->command, "asteroid") == 0)
+    if (strcmp(desc->command, "asteroid") == 0 ||
+        strcmp(desc->command, "nbody")    == 0)
         gtk_box_append(GTK_BOX(form_box), asteroid_lookup_row(desc, g_form.widgets));
 
     /* ── parameter grid ── */
@@ -360,6 +362,7 @@ static void open_plot(const ModuleDesc *desc)
     else if (desc->plot_type == PLOT_SCHRODINGER) graph_window_open_schrodinger();
     else if (desc->plot_type == PLOT_BLDC)      graph_window_open_bldc();
     else if (desc->plot_type == PLOT_STEPPER)   graph_window_open_stepper();
+    else if (desc->plot_type == PLOT_NBODY)     graph_window_open_nbody();
     else                                        graph_window_open(desc);
 
     /* no window opened (e.g. no data)?  don't let the report wander
