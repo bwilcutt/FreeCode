@@ -118,7 +118,7 @@ typedef struct
  *              E = pi for high eccentricity keeps Newton from overshooting
  *              near perihelion, which is where it likes to misbehave.
  *************************************************************/
-static double solve_kepler(double M, double e)
+double solve_kepler(double M, double e)
 {
     double E;
     double dE;
@@ -591,7 +591,7 @@ static int cmp_double(const void *a, const void *b)
  *              taken as a Modified Julian Date; no real JD this side of the
  *              Bronze Age is that small.
  *************************************************************/
-static double normalise_jd(double t)
+double normalise_jd(double t)
 {
     return (t < 1.0e6) ? t + AST_MJD_OFFSET : t;
 }
@@ -606,7 +606,7 @@ static double normalise_jd(double t)
  *              Algorithms, ch. 7).  The time scale is whatever the input was
  *              — TDB for JPL elements, about a minute ahead of UTC.
  *************************************************************/
-static void jd_to_text(double jd, char *buf, size_t len)
+void jd_to_text(double jd, char *buf, size_t len)
 {
     double Z, F, A, alpha, B, C, D, E;
     double day;

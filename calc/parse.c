@@ -18,6 +18,7 @@
 #include "csv.h"
 #include "fft.h"
 #include "asteroid.h"
+#include "nbody.h"
 #include "navier.h"
 #include "channel.h"
 #include "slittest.h"
@@ -1102,6 +1103,15 @@ void print_help()
         "              $asteroid_prob (impact probability, 0..1)\n"
         "    -> distance curve in $asteroid_d (lunar distances), $asteroid_t (days)\n"
         "\n"
+        "  N-Body Simulator  (Sun, planets, Moon, Pluto and an optional asteroid)\n"
+        "    nbody [start=<date>] [years=<>]\n"
+        "          [a=<AU> e=<> i=<deg> om=<deg> w=<deg> M=<deg> epoch=<JD>]\n"
+        "          [body=<name>] [mass=<times>] [speed=<times>]   what-if change\n"
+        "    nbody ?              full usage\n"
+        "    -> stores $nbody_dmin, $nbody_dmin_ld, $nbody_tca_d, $nbody_vrel,\n"
+        "              $nbody_hit, $nbody_crash, $nbody_shift_e, $nbody_err\n"
+        "    -> orbits in $nbody_t (days), $nbody_x, $nbody_y, $nbody_z (AU)\n"
+        "\n"
         "  ── Signal Processing ─────────────────────────────────\n"
         "  Load CSV data\n"
         "    load <file.csv> [col=<N>] [var=<name>]\n"
@@ -1271,6 +1281,7 @@ int main()
 
         /* ── Astrodynamics ── */
         if (strncmp(inputLine, "asteroid",    8)  == 0)    { run_asteroid(inputLine + 8);  continue; }
+        if (strncmp(inputLine, "nbody",       5)  == 0)    { run_nbody(inputLine + 5);     continue; }
  
         /* ── Signal / FFT ── */
         if (strncmp(inputLine, "load",        4)  == 0)    { run_load(inputLine + 4);      continue; }

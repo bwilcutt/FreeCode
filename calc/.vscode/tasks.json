@@ -28,6 +28,7 @@
                 "Algo/stepper.c",
                 "Algo/fft.c",
                 "Algo/asteroid.c",
+                "Algo/nbody.c",
                 "Algo/navier.c",
                 "Algo/ns_core.c",
                 "Algo/channel.c",

@@ -47,4 +47,31 @@
  *************************************************************/
 void run_asteroid(const char *args);
 
+/* ── shared with nbody.c, which has the same questions about orbits ── */
+
+/*************************************************************
+ * Function:    solve_kepler
+ * Input:       M (double) — mean anomaly, radians (any range)
+ *              e (double) — eccentricity, 0 <= e < 1
+ * Output:      double — eccentric anomaly E, radians
+ * Description: Solves Kepler's equation M = E - e*sin(E).
+ *************************************************************/
+double solve_kepler(double M, double e);
+
+/*************************************************************
+ * Function:    normalise_jd
+ * Input:       t (double) — a date entered as JD or MJD
+ * Output:      double — the same date as JD
+ *************************************************************/
+double normalise_jd(double t);
+
+/*************************************************************
+ * Function:    jd_to_text
+ * Input:       jd  (double) — Julian Date
+ *              buf (char*)  — receives "YYYY-MM-DD HH:MM"
+ *              len (size_t) — capacity of buf
+ * Output:      void
+ *************************************************************/
+void jd_to_text(double jd, char *buf, size_t len);
+
 #endif /* ASTEROID_H */
