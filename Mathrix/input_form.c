@@ -21,6 +21,7 @@
 #include "bldc_graph.h"
 #include "stepper_graph.h"
 #include "nbody_graph.h"
+#include "bode_graph.h"
 #include "asteroid_lookup.h"
 #include "pipe_mgr.h"
 
@@ -70,6 +71,9 @@ typedef struct
 
 /* one parse conversation at a time — the pipe is not a party line */
 static gboolean g_busy = FALSE;
+
+/* the last command Run or Plot sent, for input_form_last_command() */
+static char g_last_cmd[1024];
 
 /* ═══════════════════════════════════════════════════════════
    FORWARD DECLARATIONS
@@ -363,6 +367,7 @@ static void open_plot(const ModuleDesc *desc)
     else if (desc->plot_type == PLOT_BLDC)      graph_window_open_bldc();
     else if (desc->plot_type == PLOT_STEPPER)   graph_window_open_stepper();
     else if (desc->plot_type == PLOT_NBODY)     graph_window_open_nbody();
+    else if (desc->plot_type == PLOT_BODE)      graph_window_open_bode();
     else                                        graph_window_open(desc);
 
     /* no window opened (e.g. no data)?  don't let the report wander
@@ -439,6 +444,7 @@ static void start_job(const ModuleDesc *desc, const char *cmd, int is_plot)
     job->desc    = desc;
     job->is_plot = is_plot;
     g_strlcpy(job->cmd, cmd, sizeof(job->cmd));
+    g_strlcpy(g_last_cmd, cmd, sizeof(g_last_cmd));
 
     app_output_append("< ");
     app_output_append(cmd);
@@ -608,6 +614,33 @@ static GraphReport *build_report(const ModuleDesc *desc)
     }
 
     return r;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PUBLIC — input_form_last_command, input_form_busy
+   ═══════════════════════════════════════════════════════════ */
+
+/*************************************************************
+ * Function:    input_form_last_command
+ * Input:       void
+ * Output:      const char* — the last command Run or Plot sent
+ * Description: For a plot window that wants to run its own command
+ *              again with one setting changed.  Copy it: the next
+ *              Run writes over it.
+ *************************************************************/
+const char *input_form_last_command(void)
+{
+    return g_last_cmd;
+}
+
+/*************************************************************
+ * Function:    input_form_busy
+ * Input:       void
+ * Output:      int — 1 while a calculation has parse to itself
+ *************************************************************/
+int input_form_busy(void)
+{
+    return g_busy;
 }
 
 /* ═══════════════════════════════════════════════════════════

@@ -94,7 +94,8 @@ typedef enum
     PLOT_SLITTEST,
     PLOT_BLDC,
     PLOT_STEPPER,
-    PLOT_NBODY
+    PLOT_NBODY,
+    PLOT_BODE
 } PlotType;
 
 /* ═══════════════════════════════════════════════════════════

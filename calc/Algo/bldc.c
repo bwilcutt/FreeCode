@@ -65,6 +65,23 @@ static void bldc_store(const char *name, const double *data, int n)
 }
 
 /*************************************************************
+ * Function:    bldc_speed_gains
+ * Input:       J, Kt (double) — inertia and torque constant
+ *              bws (double) — speed loop bandwidth, Hz
+ *              Kps, Kis (double*) — receive the gains
+ * Output:      void
+ * Description: Kps puts the crossover at bws; Kis is slow enough
+ *              (a quarter of it) to stay out of the way there.
+ **************************************************************/
+void bldc_speed_gains(double J, double Kt, double bws, double *Kps, double *Kis)
+{
+    double ws = BLDC_TWO_PI * bws;
+
+    *Kps = J * ws / Kt;
+    *Kis = *Kps * ws / 4.0;
+}
+
+/*************************************************************
  * Function:    bldc_usage
  * Input:       void
  * Output:      void — prints the full usage text
@@ -133,7 +150,7 @@ void run_bldc(const char *args)
 
     /* ── derived constants ── */
     int    P;
-    double lambda, Ke, Vlim, wi, ws, Kpi, Kii;
+    double lambda, Ke, Vlim, wi, Kpi, Kii, autoKps, autoKis;
     double wmMax, rpmMax, Tpeak, wCmd, dt;
     long   nSteps, step, k;
     int    nRec, rec;
@@ -210,11 +227,12 @@ void run_bldc(const char *args)
 
     /* ── gains from the bandwidths, unless the user brought their own ── */
     wi  = BLDC_TWO_PI * bwi;
-    ws  = BLDC_TWO_PI * bws;
     Kpi = L * wi;
     Kii = R * wi;
-    if (!gotKps) Kps = J * ws / Kt;
-    if (!gotKis) Kis = Kps * ws / 4.0;
+    bldc_speed_gains(J, Kt, bws, &autoKps, &autoKis);
+    if (!gotKps) Kps = autoKps;
+    /* a home-made Kps brings its own Kis along in proportion */
+    if (!gotKis) Kis = autoKis * (Kps / autoKps);
 
     /* ── time step: fine enough for the current loop, the L/R time
           constant and the fastest electrical rotation we could see ── */

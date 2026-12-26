@@ -18,6 +18,7 @@ static const char *pid_type_choices[]   = { "PID", "PI", "P", NULL };
 static const char *pid_method_choices[] = { "zn", "znol", "cc", NULL };
 static const char *sch_units_choices[]  = { "au", "ev", NULL };
 static const char *step_ms_choices[]    = { "1", "2", "4", "8", "16", "32", "64", "128", "256", NULL };
+static const char *bode_sys_choices[]   = { "pid", "motor", "custom", NULL };
 static const char *step_prof_choices[]  = { "trap", "scurve", NULL };
 static const char *nbody_body_choices[] = { "none", "sun", "mercury", "venus", "earth", "moon",
                                             "mars", "jupiter", "saturn", "uranus", "neptune",
@@ -683,6 +684,68 @@ const ModuleDesc modules[] =
         },
         14,
         1, PLOT_STEPPER, "Stepping Motor"
+    },
+
+    /* ── Frequency Response (Bode plot) ────────────────────── */
+    {
+        "bode",
+        "Frequency Response",
+        "Control Systems",
+        "Is this control loop stable, and how close is it to the edge?  Pick a "
+        "system: only its own settings are used.  Leave Kp, Ki and Kd blank "
+        "for sensible starting gains",
+        {
+            { "system", "System",             "",          PT_CHOICE, bode_sys_choices, "pid", 0,
+              "pid: a PID on the PID Controller's plant.  motor: the Brushless DC "
+              "Motor's speed loop.  custom: your own num and den" },
+            { "Kp",    "Kp",                  "",          PT_SCALAR, NULL, NULL,     0,
+              "Proportional gain (blank: pid 3, motor worked out, custom 1)" },
+            { "Ki",    "Ki",                  "",          PT_SCALAR, NULL, NULL,     0,
+              "Integral gain (blank: pid 2, motor worked out, custom 0)" },
+            { "Kd",    "Kd",                  "",          PT_SCALAR, NULL, NULL,     0,
+              "Derivative gain (blank: 0)" },
+            { "delay", "Delay",               "s",         PT_SCALAR, NULL, NULL,     0,
+              "Dead time in the loop: sensors, sampling, pipes (blank: 0.1 for pid, "
+              "otherwise 0)" },
+            { "gain",  "pid: plant gain",     "",          PT_SCALAR, NULL, "1",      0,
+              "How far the plant moves per unit of push" },
+            { "tau",   "pid: plant tau",      "s",         PT_SCALAR, NULL, "1",      0,
+              "Plant time constant" },
+            { "Kt",    "motor: torque const", "N·m/A",     PT_SCALAR, NULL, "0.05",   0,
+              "Torque per amp of current" },
+            { "J",     "motor: inertia",      "kg·m²",     PT_SCALAR, NULL, "5e-5",   0,
+              "Rotor inertia plus whatever is bolted to the shaft" },
+            { "B",     "motor: friction",     "N·m·s/rad", PT_SCALAR, NULL, "1e-5",   0,
+              "Drag that grows with speed" },
+            { "bwi",   "motor: current loop", "Hz",        PT_SCALAR, NULL, "1000",   0,
+              "How fast the current loop reacts" },
+            { "bws",   "motor: speed loop",   "Hz",        PT_SCALAR, NULL, "50",     0,
+              "How fast the speed loop should react; sets Kp and Ki if they're blank" },
+            { "num",   "custom: num",         "",          PT_STRING, NULL, "[1]",    0,
+              "Top of the transfer function, highest power of s first" },
+            { "den",   "custom: den",         "",          PT_STRING, NULL, "[1, 3, 3, 1]", 0,
+              "Bottom of the transfer function, highest power of s first: "
+              "[1, 2, 3] is s² + 2s + 3" },
+        },
+        14,
+        {
+            { "bode_stable", "Stable (1 = yes)",                      "",    0, ""  },
+            { "bode_gm",     "Gain margin (999 = no limit)",          "dB",  0, ""  },
+            { "bode_fpc",    "Gain margin read at (-1 = nowhere)",    "Hz",  0, ""  },
+            { "bode_pm",     "Phase margin (999 = no limit)",         "°",   0, ""  },
+            { "bode_fc",     "Phase margin read at (-1 = nowhere)",   "Hz",  0, ""  },
+            { "bode_dm",     "Extra delay it can take (-1 = none)",   "s",   0, ""  },
+            { "bode_ms",     "Peak sensitivity (under 2 is comfortable)", "", 0, "" },
+            { "bode_bw",     "Closed loop bandwidth (-1 = none)",     "Hz",  0, ""  },
+            { "bode_peak",   "Closed loop peak",                      "dB",  0, ""  },
+            { "bode_usedKp", "Kp used",                               "",    0, ""  },
+            { "bode_usedKi", "Ki used",                               "",    0, ""  },
+            { "bode_usedKd", "Kd used",                               "",    0, ""  },
+            { "bode_f",      "Frequency",                             "Hz",  1, "x" },
+            { "bode_mag",    "Loop gain",                             "dB",  1, "y" },
+        },
+        14,
+        1, PLOT_BODE, "Frequency Response"
     },
 
     /* ── Asteroid Impact Screening ─────────────────────────── */

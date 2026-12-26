@@ -15,6 +15,7 @@
 #include "pid.h"
 #include "bldc.h"
 #include "stepper.h"
+#include "bode.h"
 #include "csv.h"
 #include "fft.h"
 #include "asteroid.h"
@@ -1154,6 +1155,16 @@ void print_help()
         "              $step_time, $step_ipeak, $step_tneed, $step_tavail, $step_res\n"
         "    -> traces $step_t, $step_cmd, $step_pos, $step_spd, $step_ia, $step_ib\n"
         "\n"
+        "  Frequency Response  (Bode plot, stability margins; delay is exact)\n"
+        "    bode system=pid    [gain=<>] [tau=<>] [delay=<>] [Kp=<>] [Ki=<>] [Kd=<>]\n"
+        "    bode system=motor  [Kt=<>] [J=<>] [B=<>] [bwi=<>] [bws=<>] [Kp= Ki= Kd= delay=]\n"
+        "    bode system=custom num=[..] den=[..]  [Kp= Ki= Kd= delay=]\n"
+        "                       (highest power of s first: [1, 2, 3] = s^2 + 2s + 3)\n"
+        "    bode ?               full usage\n"
+        "    -> stores $bode_stable, $bode_gm, $bode_pm, $bode_fc, $bode_fpc,\n"
+        "              $bode_dm, $bode_ms, $bode_bw, $bode_peak\n"
+        "    -> traces $bode_f, $bode_mag, $bode_phase, $bode_re, $bode_im, $bode_cl\n"
+        "\n"
         "  ── Quantum Mechanics ─────────────────────────────────\n"
         "  Schrodinger Equation  (1D bound states; settings separated by commas)\n"
         "    schrodinger V=<preset|formula in $x>, [xmin=<>], [xmax=<>], [n=<>]\n"
@@ -1347,6 +1358,7 @@ int main()
         if (strncmp(inputLine, "pid",         3)  == 0)    { run_pid(inputLine + 3);       continue; }
         if (strncmp(inputLine, "bldc",        4)  == 0)    { run_bldc(inputLine + 4);      continue; }
         if (strncmp(inputLine, "stepper",     7)  == 0)    { run_stepper(inputLine + 7);   continue; }
+        if (strncmp(inputLine, "bode",        4)  == 0)    { run_bode(inputLine + 4);      continue; }
 
         /* ── Quantum mechanics ── */
         if (strncmp(inputLine, "schrodinger", 11) == 0)    { run_schrodinger(inputLine + 11); continue; }

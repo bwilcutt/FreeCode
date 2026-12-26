@@ -41,4 +41,17 @@
  *************************************************************/
 void run_bldc(const char *args);
 
+/*************************************************************
+ * Function:    bldc_speed_gains
+ * Input:       J   (double) — inertia, kg·m²
+ *              Kt  (double) — torque constant, N·m/A
+ *              bws (double) — speed loop bandwidth, Hz
+ *              Kps, Kis (double*) — receive the gains
+ * Output:      void
+ * Description: Speed loop gains from the bandwidth asked for.
+ *              Shared with bode.c, so the loop it analyses is the
+ *              loop bldc runs.
+ *************************************************************/
+void bldc_speed_gains(double J, double Kt, double bws, double *Kps, double *Kis);
+
 #endif /* BLDC_H */

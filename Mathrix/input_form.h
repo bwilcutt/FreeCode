@@ -85,4 +85,20 @@ void input_form_plot(void);
  *************************************************************/
 void input_form_sync(void);
 
+/*************************************************************
+ * Function:    input_form_last_command
+ * Input:       void
+ * Output:      const char* — the last command Run or Plot sent;
+ *              copy it, the next Run writes over it
+ *************************************************************/
+const char *input_form_last_command(void);
+
+/*************************************************************
+ * Function:    input_form_busy
+ * Input:       void
+ * Output:      int — 1 while a calculation has parse to itself;
+ *              don't call pipe_transact() then
+ *************************************************************/
+int input_form_busy(void);
+
 #endif /* INPUT_FORM_H */

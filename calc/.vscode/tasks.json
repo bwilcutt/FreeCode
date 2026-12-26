@@ -26,6 +26,7 @@
                 "Algo/pid.c",
                 "Algo/bldc.c",
                 "Algo/stepper.c",
+                "Algo/bode.c",
                 "Algo/fft.c",
                 "Algo/asteroid.c",
                 "Algo/nbody.c",
