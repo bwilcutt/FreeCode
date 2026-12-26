@@ -184,17 +184,19 @@ Timing/PID methods
   
   Heat Conduction  (Fourier's Law)
     
-    conduction k=<> A=<> dT=<> L=<> [units=si|us]
+    heatcond k=<> A=<> L=<> T1=<> T2=<> [units=si|us]
 
-    -> stores $cond_Q, $cond_flux, $cond_Rth
+    heatcond solve=<k|A|L|T1|T2> Q=<> ...    (solve for any variable)
+
+    -> stores $heatcond_Q, $heatcond_q (flux), $heatcond_Rth
 
 
   
   Specific Heat  (Q = mc * dT)
     
-    specificheat m=<> c=<> dT=<>             (solves Q)
+    specheat m=<> c=<> dT=<>             (solves Q)
 
-    specificheat solve=<Q|m|c|dT> ...        (solve for any variable)
+    specheat solve=<Q|m|c|dT> ...        (solve for any variable)
 
     -> stores $heat_Q, $heat_m, $heat_c, $heat_dT
 

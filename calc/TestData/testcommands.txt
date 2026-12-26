@@ -113,7 +113,6 @@ $base^$exp_val == 625
 # LOG10 FUNCTION
 # ───────────────────────────────────────────────────────────
 # basic identities
-log10(1)
 log10(1) == 0
 log10(10)
 log10(10) == 1
@@ -511,53 +510,53 @@ $P2 == $P1 * 2
 idealgas V=1.0 n=1 T=530 solve=P units=us
 $gas_P > 0
 # ── Heat Conduction ────────────────────────────────────────
-conduction k=50 A=0.1 dT=80 L=0.02
-$cond_Q > 0
-$cond_Q == 50 * 0.1 * 80 / 0.02
-$cond_flux == 50 * 80 / 0.02
-$cond_Rth == 0.02 / (50 * 0.1)
+heatcond k=50 A=0.1 T1=380 T2=300 L=0.02
+$heatcond_Q > 0
+$heatcond_Q == 50 * 0.1 * 80 / 0.02
+$heatcond_q == 50 * 80 / 0.02
+$heatcond_Rth == 0.02 / (50 * 0.1)
 # thicker slab = lower heat flow
-conduction k=50 A=0.1 dT=80 L=0.04
-$cond_Q_thick = $cond_Q
-conduction k=50 A=0.1 dT=80 L=0.02
-$cond_Q_thin = $cond_Q
+heatcond k=50 A=0.1 T1=380 T2=300 L=0.04
+$cond_Q_thick = $heatcond_Q
+heatcond k=50 A=0.1 T1=380 T2=300 L=0.02
+$cond_Q_thin = $heatcond_Q
 $cond_Q_thin > $cond_Q_thick
 # higher conductivity = more heat flow
-conduction k=401 A=0.1 dT=80 L=0.02
-$cond_Q_copper = $cond_Q
-conduction k=1.7 A=0.1 dT=80 L=0.02
-$cond_Q_concrete = $cond_Q
+heatcond k=401 A=0.1 T1=380 T2=300 L=0.02
+$cond_Q_copper = $heatcond_Q
+heatcond k=1.7 A=0.1 T1=380 T2=300 L=0.02
+$cond_Q_concrete = $heatcond_Q
 $cond_Q_copper > $cond_Q_concrete
 # concrete wall
-conduction k=1.7 A=2.0 dT=20 L=0.3
-$cond_Q > 0
+heatcond k=1.7 A=2.0 T1=320 T2=300 L=0.3
+$heatcond_Q > 0
 # air gap
-conduction k=0.026 A=1.0 dT=15 L=0.05
-$cond_Q > 0
+heatcond k=0.026 A=1.0 T1=315 T2=300 L=0.05
+$heatcond_Q > 0
 # US units
-conduction k=50 A=0.1 dT=80 L=0.02 units=us
-$cond_Q > 0
+heatcond k=50 A=0.1 T1=380 T2=300 L=0.02 units=us
+$heatcond_Q > 0
 # ── Specific Heat ──────────────────────────────────────────
 # default solve=Q
-specificheat m=2 c=4186 dT=10
+specheat m=2 c=4186 dT=10
 $heat_Q == 2 * 4186 * 10
 $heat_Q > 0
 # solve=Q explicit
-specificheat m=5 c=490 dT=50 solve=Q
+specheat m=5 c=490 dT=50 solve=Q
 $heat_Q == 5 * 490 * 50
 # solve for m
-specificheat Q=83720 c=4186 dT=10 solve=m
+specheat Q=83720 c=4186 dT=10 solve=m
 $heat_m == 2
 # solve for c
-specificheat Q=10000 m=2 dT=25 solve=c
+specheat Q=10000 m=2 dT=25 solve=c
 $heat_c == 10000 / (2 * 25)
 # solve for dT
-specificheat Q=50000 m=3 c=900 solve=dT
+specheat Q=50000 m=3 c=900 solve=dT
 $heat_dT == 50000 / (3 * 900)
 # round-trip: solve Q then back-solve m
-specificheat m=4 c=4186 dT=20 solve=Q
+specheat m=4 c=4186 dT=20 solve=Q
 $Q_rt = $heat_Q
-specificheat Q=$Q_rt c=4186 dT=20 solve=m
+specheat Q=$Q_rt c=4186 dT=20 solve=m
 $heat_m == 4
 # ═══════════════════════════════════════════════════════════
 # CROSS-DOMAIN CHAINS
@@ -578,7 +577,7 @@ $stress_delta > 0
 # 3. Ideal gas temperature → specific heat load
 idealgas P=101325 V=0.02 n=0.8 solve=T
 $gas_temp = $gas_T
-specificheat m=0.8 c=717 dT=$gas_temp
+specheat m=0.8 c=717 dT=$gas_temp
 $heat_Q > 0
 # 4. Orifice area from a computed radius
 $r_o = 0.05
@@ -597,8 +596,8 @@ bernoulli P1=300000 V1=0 z1=0 P2=100000 V2=0 z2=0 rho=1000 solve=V2
 reynolds V=$bern_V2 D=0.1 nu=1.004e-6
 $Re > 0
 # 7. Conduction thermal resistance check
-conduction k=50 A=0.2 dT=60 L=0.01
-$Rth = $cond_Rth
+heatcond k=50 A=0.2 T1=360 T2=300 L=0.01
+$Rth = $heatcond_Rth
 $Rth == 0.01 / (50 * 0.2)
 # ═══════════════════════════════════════════════════════════
 # EDGE CASES
@@ -1106,6 +1105,176 @@ abs($bode_usedKi - $b_ki) < 1e-9
 bode system=custom
 bode system=custom num=[1, 2, 3] den=[1]
 # ═══════════════════════════════════════════════════════════
+# EXTENDED FUNCTIONS
+# Expected values come from an independent high-precision
+# library or from exact arithmetic, never from parse itself:
+# a program marking its own homework always gets full marks.
+# ═══════════════════════════════════════════════════════════
+# ── inverse trig ────────────────────────────────────────────
+asin(0.5) == 0.5235987755982989
+asin(-1) == -1.570796326794897
+acos(0.5) == 1.047197551196598
+acos(-1) == 3.141592653589793
+atan(1) == 0.7853981633974483
+atan(-2.5) == -1.190289949682532
+# all four quadrants: this is the whole point of atan2
+atan2(1, 1) == 0.7853981633974483
+atan2(1, -1) == 2.356194490192345
+atan2(-1, -1) == -2.356194490192345
+atan2(-1, 1) == -0.7853981633974483
+atan2(3, -4) == 2.498091544796509
+# ── degrees and radians ─────────────────────────────────────
+deg(3.141592653589793) == 180
+deg(1) == 57.29577951308232
+rad(180) == 3.141592653589793
+rad(-45) == -0.7853981633974483
+deg(rad(37)) == 37
+# ── hyperbolic ──────────────────────────────────────────────
+sinh(1) == 1.175201193643801
+sinh(-2) == -3.626860407847019
+cosh(1) == 1.543080634815244
+cosh(-2) == 3.762195691083631
+tanh(0.5) == 0.4621171572600098
+tanh(-3) == -0.9950547536867305
+asinh(1) == 0.881373587019543
+asinh(-10) == -2.99822295029797
+acosh(2) == 1.316957896924817
+acosh(10) == 2.993222846126381
+atanh(0.5) == 0.5493061443340548
+atanh(-0.9) == -1.47221948958322
+# ── rounding and sign ───────────────────────────────────────
+round(2.4) == 2
+round(2.5) == 3
+round(-2.5) == -3
+trunc(2.9) == 2
+trunc(-2.9) == -2
+sign(-7.5) == -1
+sign(0) == 0
+sign(3) == 1
+# ── remainder, smaller, larger, limits ──────────────────────
+mod(17, 5) == 2
+mod(5.5, 2) == 1.5
+# the remainder takes the sign of the first number, as in C
+mod(-7, 3) == -1
+min(3, -4) == -4
+min(-4, 3) == -4
+max(3, -4) == 3
+max(-4, 3) == 3
+clamp(5, 0, 10) == 5
+clamp(-5, 0, 10) == 0
+clamp(15, 0, 10) == 10
+# ── powers and roots ────────────────────────────────────────
+pow(2, 10) == 1024
+pow(2, -2) == 0.25
+pow(2, 0.5) == 1.414213562373095
+cbrt(27) == 3
+# pow() would shrug at this one
+cbrt(-8) == -2
+hypot(3, 4) == 5
+hypot(-5, 12) == 13
+# ── logarithms ──────────────────────────────────────────────
+log2(1024) == 10
+log2(0.125) == -3
+log2(10) == 3.321928094887362
+log1p(1) == 0.6931471805599453
+expm1(1) == 1.718281828459045
+# near zero is why these two exist.  Compared as ratios, because
+# == calls any two numbers this small equal
+abs(log1p(1e-12) / 1e-12 - 1) < 1e-11
+abs(expm1(1e-12) / 1e-12 - 1) < 1e-11
+# ── decibels ────────────────────────────────────────────────
+db(10) == 20
+db(0.1) == -20
+db(2) == 6.020599913279624
+db(-10) == 20
+dbp(10) == 10
+dbp(100) == 20
+dbp(2) == 3.010299956639812
+# ── list functions ──────────────────────────────────────────
+# 2 4 4 4 5 5 7 9: the textbook list with a spread of exactly 2
+$tf_v = [2 4 4 4 5 5 7 9]
+vlen($tf_v) == 8
+vmedian($tf_v) == 4.5
+vstd($tf_v) == 2
+vvar($tf_v) == 4
+vmin($tf_v) == 2
+vmax($tf_v) == 9
+$tf_odd = [9 1 5]
+vmedian($tf_odd) == 5
+# finding the median must not sort the original
+$tf_e = $tf_odd * [1; 0; 0]
+vsum($tf_e) == 9
+$tf_neg = [-3 -8 -1]
+vmin($tf_neg) == -8
+vmax($tf_neg) == -1
+$tf_345 = [3 4]
+vnorm($tf_345) == 5
+$tf_1212 = [2 -3 6]
+vnorm($tf_1212) == 7
+# ── entropy: how evenly a total is shared ───────────────────
+$tf_even = [5 5 5 5]
+entropy($tf_even) == 1.386294361119891
+exp(entropy($tf_even)) == 4
+$tf_one = [7 0 0]
+entropy($tf_one) == 0
+$tf_mix = [1 1 2]
+entropy($tf_mix) == 1.039720770839918
+# ── making lists ────────────────────────────────────────────
+$tf_l = linspace(0, 10, 5)
+vlen($tf_l) == 5
+vmin($tf_l) == 0
+vmax($tf_l) == 10
+vsum($tf_l) == 25
+interp($tf_l, $tf_l, 2.5) == 2.5
+$tf_down = linspace(3, -1, 3)
+vsum($tf_down) == 3
+vmin($tf_down) == -1
+$tf_z = zeros(6)
+vlen($tf_z) == 6
+vnorm($tf_z) == 0
+$tf_o = ones(6)
+vlen($tf_o) == 6
+vsum($tf_o) == 6
+vmin($tf_o) == 1
+# ── vtop: biggest values and where they were ────────────────
+# row k, column 1 is the value; column 2 its position, from 1
+$tf_t = vtop([10 40 20 30], 2)
+vlen($tf_t) == 4
+$tf_e = [1 0] * $tf_t * [1; 0]
+vsum($tf_e) == 40
+$tf_e = [1 0] * $tf_t * [0; 1]
+vsum($tf_e) == 2
+$tf_e = [0 1] * $tf_t * [1; 0]
+vsum($tf_e) == 30
+$tf_e = [0 1] * $tf_t * [0; 1]
+vsum($tf_e) == 4
+# ── eigenvalues and eigenvectors ────────────────────────────
+$tf_A = [2 1; 1 2]
+$tf_ev = eig($tf_A)
+vmin($tf_ev) == 1
+vmax($tf_ev) == 3
+# three masses on springs: 2 - sqrt(2), 2, 2 + sqrt(2)
+$tf_B = [2 -1 0; -1 2 -1; 0 -1 2]
+$tf_ev = eig($tf_B)
+vmin($tf_ev) == 0.585786437626905
+vmedian($tf_ev) == 2
+vmax($tf_ev) == 3.414213562373095
+# smallest first
+$tf_e = [1 0 0] * $tf_ev
+vsum($tf_e) == vmin($tf_ev)
+# B V = V diag(E), so transpose(V) B V must be the diagonal
+$tf_V = eigvec($tf_B)
+$tf_D = transpose($tf_V) * $tf_B * $tf_V
+$tf_e = [1 0 0] * $tf_D * [1; 0; 0]
+vsum($tf_e) == vmin($tf_ev)
+$tf_e = [0 0 1] * $tf_D * [0; 0; 1]
+vsum($tf_e) == vmax($tf_ev)
+$tf_e = [1 0 0] * $tf_D * [0; 0; 1]
+abs(vsum($tf_e)) < 1e-12
+# and the vectors are square to each other, length one
+$tf_I = transpose($tf_V) * $tf_V - [1 0 0; 0 1 0; 0 0 1]
+vnorm($tf_I) < 1e-12
+# ═══════════════════════════════════════════════════════════
 # UNITS
 # Conversion factors are the exact legal definitions where one
 # exists (inch, pound, calorie) or the CODATA/SI value.
@@ -1164,6 +1333,227 @@ $u_keep = 5[furlong]
 $u_keep == 7[m]
 darcy f=0.018 L=30 D=5[s] V=3
 abs($darcy_D - 0.5) < 1e-12
+# ═══════════════════════════════════════════════════════════
+# SIMULATORS
+# The big commands, checked against the outside world: published
+# benchmarks, JPL's ephemeris, real asteroids and exact theory.
+# None of these numbers came from Parse, which has every reason
+# to agree with itself.
+#
+# This block takes several seconds.  Fluid does not like to be
+# rushed.  The rest of the file takes a blink.
+# ═══════════════════════════════════════════════════════════
+# ── navier: lid-driven cavity, Ghia, Ghia & Shin (1982) ─────
+navier Re=100
+$navier_conv == 1
+# centre of the main vortex, and how strongly it turns
+abs($navier_psimin - (-0.103423)) < 0.002
+abs($navier_xc - 0.6172) < 0.02
+abs($navier_yc - 0.7344) < 0.02
+# speeds along the two centrelines, at points from the paper
+abs(interp($navier_y, $navier_u, 0.4531) - (-0.21090)) < 0.005
+abs(interp($navier_y, $navier_u, 0.7344) - 0.00332) < 0.005
+abs(interp($navier_x, $navier_v, 0.2344) - 0.17527) < 0.005
+abs(interp($navier_x, $navier_v, 0.8047) - (-0.24533)) < 0.007
+# the lid moves at 1 and the floor does not move at all
+interp($navier_y, $navier_u, 1) == 1
+interp($navier_y, $navier_u, 0) == 0
+# a sealed box: whatever goes one way must come back the other
+abs(vsum($navier_v)) < 0.05
+# ── channel: DFG 2D-1, steady flow past a cylinder ──────────
+# reference: drag 5.5795, pressure drop 0.11752 Pa.  The default
+# grid is a coarse one, so it gets 5% and 8% of slack.
+channel
+$channel_steady == 1
+abs($channel_cd / 5.57953523384 - 1) < 0.05
+abs($channel_dp / 0.11752016697 - 1) < 0.08
+abs($channel_cl) < 0.05
+# what flows in must flow past every one of the 220 columns
+$ch_one = ones(41)
+$ch_row = transpose($ch_one)
+$ch_flow = $ch_row * $channel_ufield
+abs(vmax($ch_flow) / 41 - 0.2) < 0.002
+abs(vmin($ch_flow) / 41 - 0.2) < 0.002
+# ── channel: DFG 2D-2, where the wake starts to wag ─────────
+# reference: max drag 3.22 to 3.24, Strouhal 0.295 to 0.305
+channel Re=100 t=5 res=6
+$channel_steady == 0
+abs($channel_cdmax / 3.23 - 1) < 0.05
+abs($channel_st / 0.30 - 1) < 0.15
+# ── slittest: a small, quick version ────────────────────────
+slittest Re_steps=1, Re_min=10, Re_max=10, H=0.4, Ls=0.2, res=3
+# every pattern is a set of shares, so each adds up to 1
+abs(vsum($slit_ns2) - 1) < 1e-9
+abs(vsum($slit_ns1) - 1) < 1e-9
+abs(vsum($slit_wave2) - 1) < 1e-9
+abs(vsum($slit_wave1) - 1) < 1e-9
+# wave patterns at 0.032 m, from a separate Huygens sum with
+# 4000 sources across each slit
+abs(vmax($slit_lambda) - 0.032) < 1e-6
+abs(vmax($slit_wave2) - 0.0372477) < 5e-5
+abs(vmax($slit_wave1) - 0.0183084) < 5e-5
+# waves make fringes; fluid makes one heap per slit
+vmax($slit_bands2) == 5
+vmax($slit_bands1) == 1
+vmax($slit_bumps2) == 2
+vmax($slit_bumps1) == 1
+# two slits balance about the middle; one slit piles up behind itself
+$sl_yt = transpose($slit_y)
+$sl_mid2 = $sl_yt * $slit_ns2
+$sl_mid1 = $sl_yt * $slit_ns1
+abs(vsum($sl_mid2) - 0.2) < 0.005
+vsum($sl_mid1) > 0.22
+# the share of the two patterns that overlaps, added up separately
+abs($slit_best - 0.3128) < 0.01
+# ── schrodinger: exact answers ──────────────────────────────
+# box:  E = (n pi)^2 / 2
+schrodinger V=well, xmin=0, xmax=1, n=3
+abs(vmin($schrod_E) - 4.93480220054) < 1e-4
+abs(vmax($schrod_E) - 44.4132198049) < 1e-3
+# spring:  E = n + 1/2, so the first five add up to 12.5
+schrodinger V=harmonic
+abs($schrod_E0 - 0.5) < 1e-4
+abs(vsum($schrod_E) - 12.5) < 1e-3
+# the particle is somewhere: each state adds up to exactly one of it
+abs(vsum($schrod_prob) * 10 / 999 / 5 - 1) < 0.005
+# finite well: from its own textbook equation, and it holds just 3
+schrodinger V=finite, V0=10, a=2, n=5
+$schrod_nbound == 3
+abs($schrod_E0 - (0.81974007 - 10)) < 0.005
+# a spring that stiffens, typed in as a formula
+schrodinger V=0.5*$x^2 + 0.1*pow($x,4), xmin=-6, xmax=6, n=2
+abs($schrod_E0 - 0.55914633) < 1e-4
+abs(vmax($schrod_E) - 1.76950264) < 1e-3
+# two hollows with a hump between: a close pair of levels
+schrodinger V=double, V0=5, a=1.5, n=2
+abs($schrod_E0 - 1.95669127) < 1e-3
+abs(vmax($schrod_E) - 1.99971885) < 1e-3
+schrodinger V=barrier, V0=5, a=1, n=2
+abs($schrod_E0 - 0.20998858) < 2e-4
+abs(vmax($schrod_E) - 0.21493533) < 2e-4
+# an electron in a 1 nm box, in electron volts:  h^2 / (8 m L^2)
+schrodinger V=well, xmin=0, xmax=1, n=1, units=ev
+abs($schrod_E0 - 0.376030163) < 1e-5
+# ── asteroid: 2008 TC3, which really did hit ────────────────
+# Elements from JPL.  Distances and times are from a separate
+# two-body calculation using the same published Earth and Moon
+# formulas.
+asteroid a=1.308205067914859 e=0.3120674404369712 i=2.542215283712214 om=194.1011435928938 w=234.44892519 M=330.7542989815072 epoch=2454746.5 start=2454744.5 span=5
+$asteroid_hit == 1
+$asteroid_prob == 1
+abs($asteroid_dmin - 3711.65) < 1
+abs($asteroid_tca_d - 2.136480) < 0.001
+abs($asteroid_vrel - 7.084231) < 0.005
+# Earth's gravity widens the target:  R sqrt(1 + 2GM / (R v^2))
+abs($asteroid_bcap - 6371 * sqrt(1 + 2*398600.4418 / (6371 * $asteroid_vrel^2))) < 1
+# ── asteroid: Apophis in 2029, which will not ───────────────
+asteroid a=0.9223592206975018 e=0.1911492279663492 i=3.340996879880978 om=203.8936514240762 w=126.6795706895841 M=175.3304026592739 epoch=2461200.5 start=2462228.5 span=20
+$asteroid_hit == 0
+$asteroid_prob < 0.5
+abs($asteroid_dmin - 29030.52) < 1
+abs($asteroid_tca_d - 12.039722) < 0.001
+abs($asteroid_vrel - 5.845465) < 0.005
+# error bars far wider than the Earth: the odds must drop
+asteroid a=1.308205067914859 e=0.3120674404369712 i=2.542215283712214 om=194.1011435928938 w=234.44892519 M=330.7542989815072 epoch=2454746.5 start=2454744.5 span=5 sM=0.05
+$asteroid_prob > 0
+$asteroid_prob < 0.5
+# ── nbody: ten years on, against JPL's DE421 ephemeris ──────
+nbody years=10
+$nbody_err < 1e-9
+$nb_ear = [0 0 1 0] * $nbody_sun
+$nb_mar = [0 0 0 1] * $nbody_ear
+abs(interp($nbody_t, $nb_ear, 3652.5) - 1.01500257) < 1e-6
+abs(interp($nbody_t, $nb_mar, 3652.5) - 2.37575669) < 1e-5
+# Jupiter from the Sun
+$nb_x = [-1 0 0 0 0 0 1 0 0 0 0] * $nbody_x
+$nb_y = [-1 0 0 0 0 0 1 0 0 0 0] * $nbody_y
+$nb_z = [-1 0 0 0 0 0 1 0 0 0 0] * $nbody_z
+abs(hypot(hypot(interp($nbody_t, $nb_x, 3652.5), interp($nbody_t, $nb_y, 3652.5)), interp($nbody_t, $nb_z, 3652.5)) - 5.03464323) < 1e-5
+# the Moon from the Earth
+$nb_x = [0 0 0 -1 1 0 0 0 0 0 0] * $nbody_x
+$nb_y = [0 0 0 -1 1 0 0 0 0 0 0] * $nbody_y
+$nb_z = [0 0 0 -1 1 0 0 0 0 0 0] * $nbody_z
+abs(hypot(hypot(interp($nbody_t, $nb_x, 3652.5), interp($nbody_t, $nb_y, 3652.5)), interp($nbody_t, $nb_z, 3652.5)) - 0.00265195) < 1e-5
+# Mars at its nearest, February 2027: 0.677919 AU in the almanacs
+nbody start=2027-02-01 years=0.1
+$nb_mar = [0 0 0 1] * $nbody_ear
+abs(vmin($nb_mar) - 0.677919) < 1e-5
+# ── nbody: Apophis, 13 April 2029 ───────────────────────────
+# published: 38,012 km from Earth's centre at 7.42 km/s, at
+# MJD 62239.90709.  The run starts at MJD 62227.
+nbody start=2029-04-01 years=0.1 a=0.9223592206975018 e=0.1911492279663492 i=3.340996879880978 om=203.8936514240762 w=126.6795706895841 M=175.3304026592739 epoch=2461200.5
+$nbody_hit == 0
+abs($nbody_dmin - 38012) < 50
+abs($nbody_vrel - 7.42) < 0.01
+abs($nbody_tca_d - (62239.90709 - 62227)) < 1e-4
+# ── nbody: 2008 TC3 hits, 7 October 2008 ────────────────────
+# satellites saw the flash at 02:45:40 UTC.  Orbits are timed on
+# JPL's clock, which was 65 seconds ahead of UTC that year.
+nbody start=2008-10-05 years=0.02 a=1.308205067914859 e=0.3120674404369712 i=2.542215283712214 om=194.1011435928938 w=234.44892519 M=330.7542989815072 epoch=2454746.5
+$nbody_hit == 1
+$nbody_crash == 1
+abs($nbody_tca_d - (2 + 2/24 + 46.75/1440)) < 1/1440
+# ── nbody: stop the Earth dead.  Kepler says the fall to the Sun
+# takes 66.02 days.  The Moon, still moving, gets there first.
+nbody years=1 body=earth speed=0
+$nbody_crash == 1
+abs($nbody_ran * 365.25 - 66.02) < 0.1
+# ── stepper: datasheet arithmetic ───────────────────────────
+stepper
+$step_ok == 1
+$step_missed == 0
+# 360 / (200 steps x 16)
+abs($step_res - 0.1125) < 1e-12
+# 1 rev with 0.1 s up, 0.1 s down and 0.5 rev at full speed
+abs($step_time - 0.3) < 1e-9
+# inertia + friction load + drag:  J alpha + T + B w
+abs($step_tneed - (1e-5*100*3.14159265358979 + 0.05 + 1e-4*10*3.14159265358979)) < 1e-9
+# hold / (sqrt(2) x rated current)
+abs($step_Km - 0.45 / (sqrt(2) * 1.7)) < 1e-12
+# it may stop short only by what friction can hold it back
+abs($step_err) < deg(asin(0.05 / ($step_Km * 1.7))) / 50
+# S-curve: each ramp is pi/2 longer for the same peak push
+stepper profile=scurve
+abs($step_time - (0.2 + 0.1 * 3.14159265358979 / 2)) < 1e-6
+$step_ok == 1
+# ask for more torque than the motor owns and it goes nowhere:
+# one whole turn is 200 missed steps
+stepper load=0.5
+$step_ok == 0
+abs($step_missed) == 200
+stepper ms=1 steps=400
+$step_res == 0.9
+# ── bldc: motor equations ───────────────────────────────────
+bldc
+# flux = 2 Kt / 3P, and back-EMF = P x flux
+abs($bldc_lambda - 2*0.05/(3*4)) < 1e-12
+abs($bldc_Ke - 0.05/1.5) < 1e-12
+$bldc_Tpeak == 0.5
+# top speed: Vdc / sqrt(3) all used up by back-EMF
+abs($bldc_rpm_max / (24/sqrt(3) / (0.05/1.5) * 30/3.14159265358979) - 1) < 0.01
+# gains from the asked-for bandwidths
+abs($bldc_Kpi - 2*3.14159265358979*1000*0.0005) < 1e-6
+abs($bldc_Kii - 2*3.14159265358979*1000*0.5) < 1e-3
+abs($bldc_Kps - 2*3.14159265358979*50*5e-5/0.05) < 1e-6
+# flat out, 10% to 90% takes  J x 80% of speed / (Kt Imax)
+$bl_w = 2000 * 3.14159265358979 / 30
+abs($bldc_rise / (5e-5 * 0.8*$bl_w / (0.05*10)) - 1) < 0.01
+# settled under load: current makes load + drag, and no more
+$bl_iq = (0.1 + 1e-5*$bl_w) / 0.05
+abs(interp($bldc_t, $bldc_iq, 0.49) - $bl_iq) < 1e-3
+abs(interp($bldc_t, $bldc_speed, 0.49) - 2000) < 0.01
+abs($bldc_sserr) < 0.01
+# power out, and what heat and drag take on the way
+abs($bldc_power - 0.1*$bl_w) < 1e-3
+abs($bldc_eff - 100 * 0.1*$bl_w / (0.1*$bl_w + 1e-5*$bl_w^2 + 1.5*0.5*$bl_iq^2)) < 0.01
+# twice the load, twice the dip
+$bl_dip = $bldc_dip
+bldc load=0.2
+abs($bldc_dip / $bl_dip - 2) < 0.02
+# ask for more speed than the supply can give and it falls short
+bldc rpm=6000 load=0
+$bldc_vsat == 1
+$bldc_sserr > 1900
 # ═══════════════════════════════════════════════════════════
 # FINAL STATE DUMP
 # ═══════════════════════════════════════════════════════════

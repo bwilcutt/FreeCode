@@ -3,7 +3,7 @@
 /*************************************************************
  * Function:    run_specheat
  * Input:       args (const char*) — the portion of the input line following
- *              the "specificheat" command keyword; contains named parameters
+ *              the "specheat" command keyword; contains named parameters
  *              Q=<val>, m=<val>, c=<val>, dT=<val> and an optional
  *              solve=<Q|m|c|dT> target; omitting solve= defaults to solving Q
  *              when m, c, and dT are all provided
@@ -52,8 +52,8 @@ void run_specheat(const char *args)
         }
         else
         {
-            printf("  Usage: specificheat m=<> c=<> dT=<>               (solves Q)\n");
-            printf("      or specificheat solve=<Q|m|c|dT> with three known values\n");
+            printf("  Usage: specheat m=<> c=<> dT=<>               (solves Q)\n");
+            printf("      or specheat solve=<Q|m|c|dT> with three known values\n");
             printf("  Common c (SI, J/kg·K): water=4186, steel=490, aluminium=900, copper=385\n");
             return;
         }
@@ -63,7 +63,7 @@ void run_specheat(const char *args)
     {
         if (!haveMass || !haveSpecificHeat || !haveTempChange)
         {
-            printf("  specificheat: need m, c, dT to solve Q\n");
+            printf("  specheat: need m, c, dT to solve Q\n");
             return;
         }
         solvedResult = heatEnergy = mass * specificHeat * tempChange;
@@ -72,12 +72,12 @@ void run_specheat(const char *args)
     {
         if (!haveHeatEnergy || !haveSpecificHeat || !haveTempChange)
         {
-            printf("  specificheat: need Q, c, dT to solve m\n");
+            printf("  specheat: need Q, c, dT to solve m\n");
             return;
         }
         if (specificHeat == 0 || tempChange == 0)
         {
-            printf("  specificheat: c and dT must be non-zero\n");
+            printf("  specheat: c and dT must be non-zero\n");
             return;
         }
         solvedResult = mass = heatEnergy / (specificHeat * tempChange);
@@ -86,12 +86,12 @@ void run_specheat(const char *args)
     {
         if (!haveHeatEnergy || !haveMass || !haveTempChange)
         {
-            printf("  specificheat: need Q, m, dT to solve c\n");
+            printf("  specheat: need Q, m, dT to solve c\n");
             return;
         }
         if (mass == 0 || tempChange == 0)
         {
-            printf("  specificheat: m and dT must be non-zero\n");
+            printf("  specheat: m and dT must be non-zero\n");
             return;
         }
         solvedResult = specificHeat = heatEnergy / (mass * tempChange);
@@ -100,19 +100,19 @@ void run_specheat(const char *args)
     {
         if (!haveHeatEnergy || !haveMass || !haveSpecificHeat)
         {
-            printf("  specificheat: need Q, m, c to solve dT\n");
+            printf("  specheat: need Q, m, c to solve dT\n");
             return;
         }
         if (mass == 0 || specificHeat == 0)
         {
-            printf("  specificheat: m and c must be non-zero\n");
+            printf("  specheat: m and c must be non-zero\n");
             return;
         }
         solvedResult = tempChange = heatEnergy / (mass * specificHeat);
     }
     else
     {
-        printf("  specificheat: unknown solve target '%s'. Use Q, m, c, or dT\n", solveTarget);
+        printf("  specheat: unknown solve target '%s'. Use Q, m, c, or dT\n", solveTarget);
         return;
     }
  

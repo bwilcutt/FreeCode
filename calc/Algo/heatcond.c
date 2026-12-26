@@ -58,9 +58,6 @@ void run_heatcond(const char *args)
     parse_named_param(args, "L",  &L,  &have_L);
     parse_named_param(args, "T1", &T1, &have_T1);
     parse_named_param(args, "T2", &T2, &have_T2);
-    fprintf(stderr, "DEBUG heatcond: args='%s'\n", args);
-    fprintf(stderr, "DEBUG: k=%g(%d) A=%g(%d) L=%g(%d) T1=%g(%d) T2=%g(%d)\n",
-            k, have_k, A, have_A, L, have_L, T1, have_T1, T2, have_T2);
     if (strstr(args, "solve="))
         parse_named_string_param(args, "solve", solveTarget, sizeof(solveTarget));
 
