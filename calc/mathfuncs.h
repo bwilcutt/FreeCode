@@ -44,6 +44,10 @@
  *   vmax($v)      maximum element
  *   vnorm($v)     L2 norm
  *   vlen($v)      element count
+ *   entropy($v)   how evenly the total is spread out, in nats
+ *
+ * Vector -> matrix (handled in parse_mat_primary):
+ *   vtop($v,n)    n largest values and their positions (counted from 1)
  *
  * Vector generators — return Matrix* (handled in parse_mat_primary):
  *   linspace(a,b,n)   n evenly-spaced values from a to b
@@ -63,6 +67,10 @@ extern double  vf_std    (const Matrix *v);
 extern double  vf_min    (const Matrix *v);
 extern double  vf_max    (const Matrix *v);
 extern double  vf_norm   (const Matrix *v);
+extern double  vf_entropy(const Matrix *v);
+
+/* vector -> matrix — caller owns the returned Matrix */
+extern Matrix *vf_top    (const Matrix *v, double count);
 
 /* vector generators — caller owns the returned Matrix */
 Matrix *vf_linspace(double a, double b, int n);

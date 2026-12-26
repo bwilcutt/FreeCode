@@ -18,6 +18,42 @@ static int cmp_double(const void *a, const void *b)
     return (da > db) - (da < db);
 }
 
+/* One value plus where it came from. Sorting forgets where things were,
+   so each value carries its own return address. */
+typedef struct {
+    double value;
+    int    position;    /* counted from 1, for humans */
+} RankedValue;
+
+/*************************************************************
+ * Function:    cmp_ranked_desc
+ * Input:       a (const void*) — first RankedValue
+ *              b (const void*) — second RankedValue
+ * Output:      int — negative if a sorts first, positive if b does
+ * Description: qsort ordering for vf_top: largest value first. Equal
+ *              values keep their original order, and NaNs go last.
+ *************************************************************/
+static int cmp_ranked_desc(const void *a, const void *b)
+{
+    const RankedValue *ra = a;
+    const RankedValue *rb = b;
+    int aIsNan = isnan(ra->value) != 0;
+    int bIsNan = isnan(rb->value) != 0;
+
+    /* NaN compares false with everything, itself included, which would
+       leave qsort in an existential crisis. Send it to the back. */
+    if (aIsNan != bIsNan) return aIsNan - bIsNan;
+
+    if (!aIsNan)
+    {
+        if (ra->value > rb->value) return -1;
+        if (ra->value < rb->value) return  1;
+    }
+
+    /* A tie: qsort promises nothing here, so whoever came first wins. */
+    return (ra->position > rb->position) - (ra->position < rb->position);
+}
+
 /* ───────────────────────────────────────────────────────────
    Vector -> scalar
    ─────────────────────────────────────────────────────────── */
@@ -149,6 +185,112 @@ double vf_norm(const Matrix *v)
     int    i;
     for (i = 0; i < n; i++) s += v->data[i] * v->data[i];
     return sqrt(s);
+}
+
+/*************************************************************
+ * Function:    vf_entropy
+ * Input:       v (const Matrix*) — matrix treated as flat array; values
+ *              must be zero or positive, with a total above zero
+ * Output:      double — Shannon entropy in nats (natural log), from 0 to
+ *              ln(element count); NaN, with a message, for bad input
+ * Description: Treats each value as a share of the total, so the input
+ *              need not add up to 1. Gives 0 when one element holds
+ *              everything and ln(n) when all n elements are equal.
+ *              exp(entropy) is the "effective number" of elements;
+ *              divide by log(2) for bits.
+ *************************************************************/
+double vf_entropy(const Matrix *v)
+{
+    int    n       = elem_count(v);
+    double total   = vf_sum(v);
+    double entropy = 0.0;
+    int    i;
+
+    /* A negative share of a total has no meaning, outside of accounting. */
+    if (vf_min(v) < 0.0)
+    {
+        printf("entropy: every value must be zero or positive\n");
+        return NAN;
+    }
+
+    /* Catches an all-zero list, and any NaN or infinity in the total. */
+    if (!isfinite(total) || total <= 0.0)
+    {
+        printf("entropy: the values must add up to a normal number above zero\n");
+        return NAN;
+    }
+
+    /* Sum -p*ln(p). An empty share adds nothing (the limit of p*ln(p) is
+       0), but log(0) is -infinity, so p must be skipped, not trusted. */
+    for (i = 0; i < n; i++)
+    {
+        double p = v->data[i] / total;
+        if (p > 0.0) entropy -= p * log(p);
+    }
+    return entropy;
+}
+
+/* ───────────────────────────────────────────────────────────
+   Vector -> matrix
+   ─────────────────────────────────────────────────────────── */
+
+/*************************************************************
+ * Function:    vf_top
+ * Input:       v     (const Matrix*) — matrix treated as flat array
+ *              count (double)        — how many values to return; any
+ *                                      fraction is dropped
+ * Output:      Matrix* — one row per value: column 1 is the value and
+ *              column 2 its position, counted from 1. NULL, with a
+ *              message, if count is below 1 or memory runs out.
+ * Description: Returns the largest values, biggest first. Ties keep their
+ *              original order. Asking for more values than exist returns
+ *              them all. The original is not changed. In a matrix with
+ *              several rows, positions run along each row in turn.
+ *              Caller owns the returned matrix.
+ *************************************************************/
+Matrix *vf_top(const Matrix *v, double count)
+{
+    int          n = elem_count(v);
+    int          keep;
+    int          i;
+    RankedValue *ranked;
+    Matrix      *top;
+
+    /* Written as !(>=) so that a NaN count is turned away too. */
+    if (!(count >= 1.0))
+    {
+        printf("vtop: ask for at least 1 value, as in vtop($v, 3)\n");
+        return NULL;
+    }
+
+    /* Cap while still a double: squeezing 1e300 into an int is undefined
+       behaviour, and C is under no obligation to be funny about it. */
+    keep = (count >= n) ? n : (int)count;
+
+    ranked = malloc(n * sizeof(RankedValue));
+    if (!ranked)
+    {
+        printf("vtop: not enough memory\n");
+        return NULL;
+    }
+
+    /* Label every value with its position, then sort biggest first. */
+    for (i = 0; i < n; i++)
+    {
+        ranked[i].value    = v->data[i];
+        ranked[i].position = i + 1;
+    }
+    qsort(ranked, n, sizeof(RankedValue), cmp_ranked_desc);
+
+    /* Copy out only the winners. */
+    top = mat_new(keep, 2);
+    for (i = 0; i < keep; i++)
+    {
+        MAT(top, i, 0) = ranked[i].value;
+        MAT(top, i, 1) = ranked[i].position;
+    }
+    free(ranked);
+    return top;
 }
 
 /* ───────────────────────────────────────────────────────────

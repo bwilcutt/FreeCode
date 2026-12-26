@@ -123,7 +123,10 @@ double parse_factor()
     {
         charIdx = 0;
         memset(funcName, 0, sizeof(funcName));
-        while (isalpha(*expr) || *expr == '_') funcName[charIdx++] = *expr++;
+        /* Digits count as part of the name once it has started. Without
+           them log10(100) was read as log, then 10, and cheerfully
+           returned the natural log of 10. */
+        while (isalnum(*expr) || *expr == '_') funcName[charIdx++] = *expr++;
 
         /* ── two-argument scalar functions ── */
         /* These read their own '(' arg1 , arg2 ')' to avoid parse_factor()
@@ -180,7 +183,8 @@ double parse_factor()
             strcmp(funcName, "vmin")    == 0 ||
             strcmp(funcName, "vmax")    == 0 ||
             strcmp(funcName, "vnorm")   == 0 ||
-            strcmp(funcName, "vlen")    == 0)
+            strcmp(funcName, "vlen")    == 0 ||
+            strcmp(funcName, "entropy") == 0)
         {
             while (isspace(*expr)) expr++;
             if (*expr == '(') expr++;
@@ -204,6 +208,7 @@ double parse_factor()
             if (strcmp(funcName, "vmax")    == 0) return vf_max(mv);
             if (strcmp(funcName, "vnorm")   == 0) return vf_norm(mv);
             if (strcmp(funcName, "vlen")    == 0) return (double)(mv->rows * mv->cols);
+            if (strcmp(funcName, "entropy") == 0) return vf_entropy(mv);
         }
 
         /* ── interp($xv, $yv, x) ── */
@@ -545,6 +550,26 @@ Matrix *parse_mat_primary()
             return resultMatrix;
         }
  
+        /* ── vtop($v, n): the n largest values and their positions ── */
+        if (strcmp(funcName, "vtop") == 0)
+        {
+            double topCount;
+
+            /* Read the list, the comma, the count and the closing paren. */
+            argMatrix = parse_mat_expr();
+            while (isspace(*expr)) expr++;
+            if (*expr == ',') expr++;
+            topCount = parse_expression();
+            while (isspace(*expr)) expr++;
+            if (*expr == ')') expr++;
+            if (!argMatrix) return NULL;
+
+            /* vf_top prints its own error and returns NULL if unhappy. */
+            resultMatrix = vf_top(argMatrix, topCount);
+            mat_free(argMatrix);
+            return resultMatrix;
+        }
+
         /* ── vector generators ── */
         if (strcmp(funcName, "linspace") == 0)
         {
@@ -703,6 +728,27 @@ Matrix *parse_mat_expr()
 }
  
 /*************************************************************
+ * Function:    is_vector_to_scalar
+ * Input:       name (const char*) — function name to look up
+ * Output:      int — 1 if the function takes a $matrix variable but
+ *              returns a single number, 0 otherwise
+ * Description: Used by is_matrix_context to tell apart functions that
+ *              merely read a matrix from those that produce one.
+ **************************************************************/
+static int is_vector_to_scalar(const char *name)
+{
+    static const char *const names[] = {
+        "vsum", "vmean", "vmedian", "vstd", "vvar", "vmin", "vmax",
+        "vnorm", "vlen", "interp", "entropy"
+    };
+    size_t nameIdx;
+
+    for (nameIdx = 0; nameIdx < sizeof(names) / sizeof(names[0]); nameIdx++)
+        if (strcmp(name, names[nameIdx]) == 0) return 1;
+    return 0;
+}
+
+/*************************************************************
  * Function:    is_matrix_context
  * Input:       s (const char*) — the expression string to scan
  * Output:      int — 1 if the expression involves matrix operands, 0 otherwise
@@ -710,6 +756,8 @@ Matrix *parse_mat_expr()
  *              involves matrices: a '[' literal, a $name that resolves to a
  *              known matrix variable, or a matrix function keyword
  *              (transpose, inv, scale).
+ *              Arguments of vector -> scalar functions are skipped, because
+ *              vsum($v) mentions a matrix but its answer is a plain number.
  *              Used by the REPL to decide whether to invoke the matrix or scalar
  *              parser.
  **************************************************************/
@@ -744,6 +792,24 @@ int is_matrix_context(const char *s)
             if (strcmp(keyword, "ones")      == 0) return 1;
             if (strcmp(keyword, "eig")       == 0) return 1;
             if (strcmp(keyword, "eigvec")    == 0) return 1;
+            if (strcmp(keyword, "vtop")      == 0) return 1;
+
+            /* vsum($v) and friends: step over the whole argument list, or
+               the $v inside sends the line to the matrix parser, which has
+               never heard of vsum and says so. */
+            if (is_vector_to_scalar(keyword))
+            {
+                int depth = 0;
+
+                while (isspace(*s)) s++;
+                if (*s != '(') continue;
+                do
+                {
+                    if (*s == '(') depth++;
+                    if (*s == ')') depth--;
+                    s++;
+                } while (*s && depth > 0);
+            }
             continue;
         }
         s++;
@@ -939,7 +1005,13 @@ void print_help()
         "    vstd($v)   vvar($v)                 std dev / variance\n"
         "    vmin($v)   vmax($v)   vnorm($v)     min / max / L2 norm\n"
         "    vlen($v)                            element count\n"
+        "    entropy($v)                         spread of the total, in nats\n"
+        "                                        exp(entropy($v)) = effective count\n"
         "    interp($xv,$yv,x)                   linear interpolation\n"
+        "\n"
+        "  Vector -> matrix functions\n"
+        "    vtop($v, n)       n largest values, biggest first\n"
+        "                      column 1 = value, column 2 = position (from 1)\n"
         "\n"
         "  Vector generators  (produce a column-vector matrix variable)\n"
         "    linspace(a,b,n)   n values from a to b  (use with $v=...)\n"
