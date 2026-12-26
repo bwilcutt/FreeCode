@@ -6,14 +6,17 @@
 #include <string.h>
 #include <math.h>
 #include <ctype.h>
+#include "units.h"
 
 /* ═══════════════════════════════════════════════════════════
    MATRIX TYPE
    Row-major storage: element (r, c) lives at data[r * cols + c].
+   One unit covers every element; it is empty for plain numbers.
    ═══════════════════════════════════════════════════════════ */
 typedef struct {
     int rows, cols;
     double *data;
+    Unit unit;
 } Matrix;
 
 typedef struct MatVar {

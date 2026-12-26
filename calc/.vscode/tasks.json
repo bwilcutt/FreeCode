@@ -11,6 +11,8 @@
                 "csv.c",
 				"dump.c",
                 "mathfuncs.c",
+                "units.c",
+                "unitargs.c",
                 "Algo/matrix.c",
                 "Algo/reynolds.c",
                 "Algo/mannings.c",

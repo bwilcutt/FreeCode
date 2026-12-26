@@ -21,6 +21,7 @@ Matrix *mat_new(int rowCount, int colCount)
     newMatrix->rows = rowCount;
     newMatrix->cols = colCount;
     newMatrix->data = calloc(rowCount * colCount, sizeof(double));
+    newMatrix->unit.count = 0;      /* plain numbers until told otherwise */
     return newMatrix;
 }
  
@@ -52,6 +53,7 @@ Matrix *mat_copy(const Matrix *srcMatrix)
     Matrix *newMatrix = mat_new(srcMatrix->rows, srcMatrix->cols);
     memcpy(newMatrix->data, srcMatrix->data,
            srcMatrix->rows * srcMatrix->cols * sizeof(double));
+    newMatrix->unit = srcMatrix->unit;
     return newMatrix;
 }
  
@@ -63,6 +65,7 @@ Matrix *mat_copy(const Matrix *srcMatrix)
  * Description: Prints each row of the matrix in bracketed, column-aligned form.
  *              When label is non-NULL, a "$label =" heading is printed first,
  *              matching the shell's variable-display convention.
+ *              A matrix with a unit gets one extra line naming it.
  **************************************************************/
 void mat_print(const Matrix *matrix, const char *label)
 {
@@ -73,6 +76,13 @@ void mat_print(const Matrix *matrix, const char *label)
         for (int colIdx = 0; colIdx < matrix->cols; colIdx++)
             printf(" %10.4g", MAT(matrix, rowIdx, colIdx));
         printf(" ]\n");
+    }
+
+    /* Once at the bottom, rather than on every number. */
+    if (!unit_is_plain(&matrix->unit))
+    {
+        char unitText[UNIT_TEXT_LEN];
+        printf("  all in [%s]\n", unit_to_text(&matrix->unit, unitText, sizeof(unitText)));
     }
 }
  
@@ -186,6 +196,7 @@ Matrix *mat_transpose(const Matrix *srcMatrix)
     for (int rowIdx = 0; rowIdx < srcMatrix->rows; rowIdx++)
         for (int colIdx = 0; colIdx < srcMatrix->cols; colIdx++)
             MAT(resultMatrix, colIdx, rowIdx) = MAT(srcMatrix, rowIdx, colIdx);
+    resultMatrix->unit = srcMatrix->unit;
     return resultMatrix;
 }
  

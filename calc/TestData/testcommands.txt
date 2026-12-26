@@ -1106,6 +1106,65 @@ abs($bode_usedKi - $b_ki) < 1e-9
 bode system=custom
 bode system=custom num=[1, 2, 3] den=[1]
 # ═══════════════════════════════════════════════════════════
+# UNITS
+# Conversion factors are the exact legal definitions where one
+# exists (inch, pound, calorie) or the CODATA/SI value.
+# ═══════════════════════════════════════════════════════════
+# ── adding: the answer is in the first unit typed ───────────
+abs(10[ft] + 2[m] - 5.048[m]) < 1e-9[m]
+abs(2[m] + 10[ft] - 5.048[m]) < 1e-9[m]
+12[in] == 1[ft]
+1[mi] == 5280[ft]
+1[nm] != 2[nm]
+10[ft] > 2[m]
+# ── proper names, and the one that is left alone ────────────
+5[kg] * 2[m/s^2] == 10[N]
+12[V] * 2[mA] == 24[mW]
+100[kPa] * 2[m^2] == 200[kN]
+10[lbf] / 2[in^2] == 5[psi]
+100[N] * 2[m] == 200[J]
+1[m] / 1[mm] == 1000
+# ── turns, radians and Hz: where the 2 pi hides ─────────────
+60[rpm] == 1[Hz]
+2[rev] == 720[deg]
+abs(0.5[N*m] * 3000[rpm] - 157.07963267949[W]) < 1e-9[W]
+abs(sin(30[deg]) - 0.5) < 1e-12
+# ── temperature: readings and changes are different things ──
+abs((20[degC] - 0[degF]) - 37.7777777777778[K]) < 1e-9[K]
+212[degF] == 100[degC]
+20[degC] + 5[K] == 25[degC]
+4186[J/(kg*degC)] * 2[kg] * 10[K] == 83720[J]
+# ── powers and roots ────────────────────────────────────────
+10[ft]^2 == 100[ft^2]
+sqrt(16[m^2]) == 4[m]
+sqrt(2 * 50[J/kg]) == 10[m/s]
+# ── variables and matrices keep their units ─────────────────
+$u_d = 4[in]
+$u_d == 101.6[mm]
+$u_v = [1 2 3][m]
+vsum($u_v) == 6[m]
+vmean($u_v) == 200[cm]
+interp($u_v, $u_v, 150[cm]) == 1.5[m]
+# ── command settings are converted, plain ones left alone ───
+darcy f=0.018 L=100[ft] D=$u_d V=3
+abs($darcy_L - 30.48) < 1e-9
+abs($darcy_D - 0.1016) < 1e-12
+$darcy_V == 3
+darcy f=0.018 L=30.48[m] D=6[in] V=3 units=us
+abs($darcy_L - 100) < 1e-9
+abs($darcy_D - 0.5) < 1e-12
+specheat m=1[kg] c=4186 dT=18[degF]
+abs($heat_Q - 41860) < 1e-6
+# ── refusals: a message each, and nothing is changed ────────
+$u_keep = 7[m]
+$u_keep = 10[ft] + 2
+$u_keep = 10[ft] + 3[s]
+$u_keep = 20[degC] + 5[degC]
+$u_keep = 5[furlong]
+$u_keep == 7[m]
+darcy f=0.018 L=30 D=5[s] V=3
+abs($darcy_D - 0.5) < 1e-12
+# ═══════════════════════════════════════════════════════════
 # FINAL STATE DUMP
 # ═══════════════════════════════════════════════════════════
 vars

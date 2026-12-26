@@ -26,22 +26,26 @@
 #include "schrodinger.h"
 #include "dump.h"
 #include "mathfuncs.h"
+#include "units.h"
+#include "unitargs.h"
 
 Variable   *vars = NULL;
 const char *expr;
-double parse_expression();
 double parse_comparison();
+Quantity parse_q_factor();
+Quantity parse_q_expression();
+Quantity parse_q_comparison();
  
 /*************************************************************
- * Function:    set_var
+ * Function:    set_var_quantity
  * Input:       name (const char*) — null-terminated variable name (max 31 chars)
- *              val  (double)      — value to assign to the variable
+ *              q    (Quantity)    — value and unit to assign to the variable
  * Output:      void
  * Description: Searches the scalar variable linked list for an existing entry
- *              matching name and updates its value if found.
+ *              matching name and updates it if found.
  *              If not found, allocates a new node and prepends it to the list.
  **************************************************************/
-void set_var(const char *name, double val)
+void set_var_quantity(const char *name, Quantity q)
 {
     Variable *varNode;
     Variable *newVar;
@@ -50,55 +54,97 @@ void set_var(const char *name, double val)
     {
         if (strcmp(varNode->name, name) == 0)
         {
-            varNode->value = val;
+            varNode->value = q.value;
+            varNode->unit  = q.unit;
             return;
         }
     }
     newVar           = malloc(sizeof(Variable));
     strncpy(newVar->name, name, 31);
     newVar->name[31] = '\0';
-    newVar->value    = val;
+    newVar->value    = q.value;
+    newVar->unit     = q.unit;
     newVar->next     = vars;
     vars             = newVar;
 }
+
+/*************************************************************
+ * Function:    set_var
+ * Input:       name (const char*) — null-terminated variable name (max 31 chars)
+ *              val  (double)      — value to assign to the variable
+ * Output:      void
+ * Description: Stores a plain number.  This is what the commands use for their
+ *              results.
+ **************************************************************/
+void set_var(const char *name, double val)
+{
+    set_var_quantity(name, quantity_plain(val));
+}
  
 /*************************************************************
- * Function:    get_var
+ * Function:    get_var_quantity
  * Input:       name (const char*) — null-terminated variable name to look up
- * Output:      double — the stored value, or 0 if the variable is not found
+ * Output:      Quantity — the stored value and unit, or 0 if not found
  * Description: Performs a linear search through the scalar variable list.
  *              Prints a warning message and returns 0 if the name is not found,
  *              allowing callers to proceed without crashing on unknown variables.
  **************************************************************/
-double get_var(const char *name)
+Quantity get_var_quantity(const char *name)
 {
     Variable *varNode;
  
     for (varNode = vars; varNode; varNode = varNode->next)
-        if (strcmp(varNode->name, name) == 0) return varNode->value;
+        if (strcmp(varNode->name, name) == 0)
+            return quantity_of(varNode->value, &varNode->unit);
     printf("Unknown variable: %s\n", name);
 
+    return quantity_plain(0);
+}
+
+/*************************************************************
+ * Function:    get_var
+ * Input:       name (const char*) — null-terminated variable name to look up
+ * Output:      double — the stored number, or 0 if the variable is not found
+ **************************************************************/
+double get_var(const char *name)
+{
+    return get_var_quantity(name).value;
+}
+
+/*************************************************************
+ * Function:    var_has_unit
+ * Input:       name (const char*) — null-terminated variable name to look up
+ * Output:      int — 1 if it exists and has a unit.  Silent if it does not exist.
+ **************************************************************/
+int var_has_unit(const char *name)
+{
+    Variable *varNode;
+
+    for (varNode = vars; varNode; varNode = varNode->next)
+        if (strcmp(varNode->name, name) == 0) return !unit_is_plain(&varNode->unit);
     return 0;
 }
  
 /*************************************************************
- * Function:    parse_factor
+ * Function:    parse_q_operand
  * Input:       void — reads from the global cursor expr
- * Output:      double — the value of the highest-precedence operand at expr
+ * Output:      Quantity — the value of the highest-precedence operand at expr
  * Description: Handles the highest-precedence scalar operands: parenthesised
  *              sub-expressions, variable references ($name), built-in function
  *              calls (sin, cos, tan, sqrt, abs, log, exp), unary sign operators,
  *              and numeric literals.  Advances expr past all consumed characters.
+ *              A unit after the operand is left for parse_q_factor().
  **************************************************************/
-double parse_factor()
+Quantity parse_q_operand()
 {
     char   name[32];
     char   funcName[32];   /* enlarged: longest new name is "vmedian" */
     int    charIdx;
-    double argValue;
-    double arg2, arg3;
+    Quantity arg, arg2, arg3;
+    double   argValue;
+    Unit     unit;
     char  *parseEnd;
-    double result;
+    Quantity result;
     Matrix *mv;
  
     while (isspace(*expr)) expr++;
@@ -106,7 +152,7 @@ double parse_factor()
     if (*expr == '(')
     {
         expr++;
-        result = parse_comparison();
+        result = parse_q_comparison();
         if (*expr == ')') expr++;
         return result;
     }
@@ -117,7 +163,7 @@ double parse_factor()
         charIdx = 0;
         memset(name, 0, sizeof(name));
         while (isalnum(*expr) || *expr == '_') name[charIdx++] = *expr++;
-        return get_var(name);
+        return get_var_quantity(name);
     }
  
     if (isalpha(*expr))
@@ -130,7 +176,7 @@ double parse_factor()
         while (isalnum(*expr) || *expr == '_') funcName[charIdx++] = *expr++;
 
         /* ── two-argument scalar functions ── */
-        /* These read their own '(' arg1 , arg2 ')' to avoid parse_factor()
+        /* These read their own '(' arg1 , arg2 ')' to avoid parse_q_factor()
            consuming the opening paren as a sub-expression.              */
         if (strcmp(funcName, "atan2") == 0 ||
             strcmp(funcName, "pow")   == 0 ||
@@ -141,19 +187,26 @@ double parse_factor()
         {
             while (isspace(*expr)) expr++;
             if (*expr == '(') expr++;
-            argValue = parse_comparison();
+            arg = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            arg2 = parse_comparison();
+            arg2 = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
 
-            if (strcmp(funcName, "atan2") == 0) return atan2(argValue, arg2);
-            if (strcmp(funcName, "pow")   == 0) return pow(argValue, arg2);
-            if (strcmp(funcName, "mod")   == 0) return fmod(argValue, arg2);
-            if (strcmp(funcName, "min")   == 0) return (argValue < arg2) ? argValue : arg2;
-            if (strcmp(funcName, "max")   == 0) return (argValue > arg2) ? argValue : arg2;
-            if (strcmp(funcName, "hypot") == 0) return hypot(argValue, arg2);
+            /* pow is the odd one out: its second argument is a bare power. */
+            if (strcmp(funcName, "pow") == 0)
+                return quantity_pow(arg, quantity_need_plain(arg2, "The power in pow()"));
+
+            /* The rest compare like with like, in the first one's unit. */
+            arg2 = quantity_match(arg2, &arg, "compare");
+            if (strcmp(funcName, "atan2") == 0)
+                return quantity_plain(atan2(arg.value, arg2.value));
+            if (strcmp(funcName, "mod")   == 0) arg.value = fmod(arg.value, arg2.value);
+            if (strcmp(funcName, "min")   == 0) arg.value = (arg.value < arg2.value) ? arg.value : arg2.value;
+            if (strcmp(funcName, "max")   == 0) arg.value = (arg.value > arg2.value) ? arg.value : arg2.value;
+            if (strcmp(funcName, "hypot") == 0) arg.value = hypot(arg.value, arg2.value);
+            return arg;
         }
 
         /* ── three-argument scalar functions ── */
@@ -161,18 +214,20 @@ double parse_factor()
         {
             while (isspace(*expr)) expr++;
             if (*expr == '(') expr++;
-            argValue = parse_comparison();
+            arg = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            arg2 = parse_comparison();
+            arg2 = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            arg3 = parse_comparison();
+            arg3 = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
-            if (argValue < arg2) return arg2;
-            if (argValue > arg3) return arg3;
-            return argValue;
+            arg2 = quantity_match(arg2, &arg, "compare");
+            arg3 = quantity_match(arg3, &arg, "compare");
+            if (arg.value < arg2.value) return arg2;
+            if (arg.value > arg3.value) return arg3;
+            return arg;
         }
 
         /* ── vector -> scalar functions  (argument must be $varname) ── */
@@ -198,18 +253,34 @@ double parse_factor()
             if (*expr == ')') expr++;
 
             mv = get_mat_var(name);
-            if (!mv) { printf("%s: unknown matrix variable $%s\n", funcName, name); return 0.0; }
+            if (!mv) { printf("%s: unknown matrix variable $%s\n", funcName, name); return quantity_plain(0.0); }
 
-            if (strcmp(funcName, "vsum")    == 0) return vf_sum(mv);
-            if (strcmp(funcName, "vmean")   == 0) return vf_mean(mv);
-            if (strcmp(funcName, "vmedian") == 0) return vf_median(mv);
-            if (strcmp(funcName, "vstd")    == 0) return vf_std(mv);
-            if (strcmp(funcName, "vvar")    == 0) return vf_var(mv);
-            if (strcmp(funcName, "vmin")    == 0) return vf_min(mv);
-            if (strcmp(funcName, "vmax")    == 0) return vf_max(mv);
-            if (strcmp(funcName, "vnorm")   == 0) return vf_norm(mv);
-            if (strcmp(funcName, "vlen")    == 0) return (double)(mv->rows * mv->cols);
-            if (strcmp(funcName, "entropy") == 0) return vf_entropy(mv);
+            /* Counting and proportions do not depend on the unit. */
+            if (strcmp(funcName, "vlen")    == 0) return quantity_plain((double)(mv->rows * mv->cols));
+            if (strcmp(funcName, "entropy") == 0) return quantity_plain(vf_entropy(mv));
+
+            /* These answer in the same unit as the list. */
+            if (strcmp(funcName, "vmean")   == 0) return quantity_of(vf_mean(mv),   &mv->unit);
+            if (strcmp(funcName, "vmedian") == 0) return quantity_of(vf_median(mv), &mv->unit);
+            if (strcmp(funcName, "vmin")    == 0) return quantity_of(vf_min(mv),    &mv->unit);
+            if (strcmp(funcName, "vmax")    == 0) return quantity_of(vf_max(mv),    &mv->unit);
+
+            /* Spread is a difference: for degC readings it comes out in K. */
+            unit = unit_of_change(&mv->unit);
+            if (strcmp(funcName, "vstd")    == 0) return quantity_of(vf_std(mv), &unit);
+            if (strcmp(funcName, "vvar")    == 0)
+            {
+                result       = quantity_pow(quantity_of(1.0, &unit), 2.0);
+                result.value = vf_var(mv);
+                return result;
+            }
+
+            /* Totals.  Adding up thermometer readings means nothing. */
+            if (unit_is_reading(&mv->unit))
+                unit_fail("%s can't total temperature readings. Try vmean, or convert "
+                          "the list to [K] first.", funcName);
+            if (strcmp(funcName, "vsum")    == 0) return quantity_of(vf_sum(mv),  &mv->unit);
+            if (strcmp(funcName, "vnorm")   == 0) return quantity_of(vf_norm(mv), &mv->unit);
         }
 
         /* ── interp($xv, $yv, x) ── */
@@ -217,7 +288,8 @@ double parse_factor()
         {
             char name2[32];
             Matrix *xv, *yv;
-            double  xq;
+            Quantity xq;
+            Quantity firstX;
             int     ci;
 
             while (isspace(*expr)) expr++;
@@ -234,126 +306,188 @@ double parse_factor()
             while (isalnum(*expr) || *expr == '_') name2[ci++] = *expr++;
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            xq = parse_comparison();
+            xq = parse_q_comparison();
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
 
             xv = get_mat_var(name);
             yv = get_mat_var(name2);
-            if (!xv || !yv) { printf("interp: unknown variable\n"); return 0.0; }
-            return vf_interp(xv, yv, xq);
+            if (!xv || !yv) { printf("interp: unknown variable\n"); return quantity_plain(0.0); }
+
+            /* Look x up in the unit of the x list; answer in that of the y list. */
+            firstX = quantity_of(xv->data[0], &xv->unit);
+            xq     = quantity_match(xq, &firstX, "compare");
+            return quantity_of(vf_interp(xv, yv, xq.value), &yv->unit);
         }
 
         /* ── single-argument functions (original + new) ── */
-        /* parse_factor() naturally consumes the parenthesised argument */
-        argValue = parse_factor();
+        /* With parentheses, stop at the closing one.  Otherwise sqrt(4)[m]
+           would hand the [m] to the 4 and return the square root of a metre. */
+        while (isspace(*expr)) expr++;
+        arg = (*expr == '(') ? parse_q_operand() : parse_q_factor();
+
+        /* These keep the unit they were given. */
+        if (strcmp(funcName, "abs")   == 0) { arg.value = fabs(arg.value);  return arg; }
+        if (strcmp(funcName, "floor") == 0) { arg.value = floor(arg.value); return arg; }
+        if (strcmp(funcName, "ceil")  == 0) { arg.value = ceil(arg.value);  return arg; }
+        if (strcmp(funcName, "round") == 0) { arg.value = round(arg.value); return arg; }
+        if (strcmp(funcName, "trunc") == 0) { arg.value = trunc(arg.value); return arg; }
+
+        /* Roots take the root of the unit too. */
+        if (strcmp(funcName, "sqrt")  == 0)
+        {
+            if (unit_is_plain(&arg.unit)) return quantity_plain(sqrt(arg.value));
+            return quantity_pow(arg, 0.5);
+        }
+        if (strcmp(funcName, "cbrt")  == 0)
+        {
+            /* pow() will not take a cube root of a negative; cbrt() will. */
+            result       = quantity_pow(quantity_of(fabs(arg.value), &arg.unit), 1.0 / 3.0);
+            result.value = (arg.value < 0) ? -result.value : result.value;
+            if (unit_is_plain(&arg.unit)) result.value = cbrt(arg.value);
+            return result;
+        }
+        if (strcmp(funcName, "sign")  == 0)
+            return quantity_plain((arg.value > 0.0) - (arg.value < 0.0));
+
+        /* Trig takes radians, or anything that is an angle. */
+        if (strcmp(funcName, "sin")   == 0) return quantity_plain(sin(quantity_need_angle(arg, "sin()")));
+        if (strcmp(funcName, "cos")   == 0) return quantity_plain(cos(quantity_need_angle(arg, "cos()")));
+        if (strcmp(funcName, "tan")   == 0) return quantity_plain(tan(quantity_need_angle(arg, "tan()")));
+
+        /* Everything below only makes sense for a plain number. */
+        argValue = quantity_need_plain(arg, funcName);
 
         /* original */
-        if (strcmp(funcName, "sin")   == 0) return sin(argValue);
-        if (strcmp(funcName, "cos")   == 0) return cos(argValue);
-        if (strcmp(funcName, "tan")   == 0) return tan(argValue);
-        if (strcmp(funcName, "sqrt")  == 0) return sqrt(argValue);
-        if (strcmp(funcName, "abs")   == 0) return fabs(argValue);
-        if (strcmp(funcName, "log")   == 0) return log(argValue);
-        if (strcmp(funcName, "log10") == 0) return log10(argValue);
-        if (strcmp(funcName, "exp")   == 0) return exp(argValue);
-        if (strcmp(funcName, "floor") == 0) return floor(argValue);
-        if (strcmp(funcName, "ceil")  == 0) return ceil(argValue);
+        if (strcmp(funcName, "log")   == 0) return quantity_plain(log(argValue));
+        if (strcmp(funcName, "log10") == 0) return quantity_plain(log10(argValue));
+        if (strcmp(funcName, "exp")   == 0) return quantity_plain(exp(argValue));
 
         /* inverse trig */
-        if (strcmp(funcName, "asin")  == 0) return asin(argValue);
-        if (strcmp(funcName, "acos")  == 0) return acos(argValue);
-        if (strcmp(funcName, "atan")  == 0) return atan(argValue);
+        if (strcmp(funcName, "asin")  == 0) return quantity_plain(asin(argValue));
+        if (strcmp(funcName, "acos")  == 0) return quantity_plain(acos(argValue));
+        if (strcmp(funcName, "atan")  == 0) return quantity_plain(atan(argValue));
 
         /* hyperbolic */
-        if (strcmp(funcName, "sinh")  == 0) return sinh(argValue);
-        if (strcmp(funcName, "cosh")  == 0) return cosh(argValue);
-        if (strcmp(funcName, "tanh")  == 0) return tanh(argValue);
+        if (strcmp(funcName, "sinh")  == 0) return quantity_plain(sinh(argValue));
+        if (strcmp(funcName, "cosh")  == 0) return quantity_plain(cosh(argValue));
+        if (strcmp(funcName, "tanh")  == 0) return quantity_plain(tanh(argValue));
 
         /* inverse hyperbolic */
-        if (strcmp(funcName, "asinh") == 0) return asinh(argValue);
-        if (strcmp(funcName, "acosh") == 0) return acosh(argValue);
-        if (strcmp(funcName, "atanh") == 0) return atanh(argValue);
+        if (strcmp(funcName, "asinh") == 0) return quantity_plain(asinh(argValue));
+        if (strcmp(funcName, "acosh") == 0) return quantity_plain(acosh(argValue));
+        if (strcmp(funcName, "atanh") == 0) return quantity_plain(atanh(argValue));
 
         /* angle conversion */
-        if (strcmp(funcName, "deg")   == 0) return argValue * (180.0 / M_PI);
-        if (strcmp(funcName, "rad")   == 0) return argValue * (M_PI  / 180.0);
-
-        /* rounding */
-        if (strcmp(funcName, "round") == 0) return round(argValue);
-        if (strcmp(funcName, "trunc") == 0) return trunc(argValue);
-
-        /* sign / roots */
-        if (strcmp(funcName, "sign")  == 0) return (argValue > 0.0) - (argValue < 0.0);
-        if (strcmp(funcName, "cbrt")  == 0) return cbrt(argValue);
+        if (strcmp(funcName, "deg")   == 0) return quantity_plain(argValue * (180.0 / M_PI));
+        if (strcmp(funcName, "rad")   == 0) return quantity_plain(argValue * (M_PI  / 180.0));
 
         /* logarithms */
-        if (strcmp(funcName, "log2")  == 0) return log2(argValue);
-        if (strcmp(funcName, "log1p") == 0) return log1p(argValue);
-        if (strcmp(funcName, "expm1") == 0) return expm1(argValue);
+        if (strcmp(funcName, "log2")  == 0) return quantity_plain(log2(argValue));
+        if (strcmp(funcName, "log1p") == 0) return quantity_plain(log1p(argValue));
+        if (strcmp(funcName, "expm1") == 0) return quantity_plain(expm1(argValue));
 
         /* engineering dB */
-        if (strcmp(funcName, "db")    == 0) return 20.0 * log10(fabs(argValue));
-        if (strcmp(funcName, "dbp")   == 0) return 10.0 * log10(fabs(argValue));
+        if (strcmp(funcName, "db")    == 0) return quantity_plain(20.0 * log10(fabs(argValue)));
+        if (strcmp(funcName, "dbp")   == 0) return quantity_plain(10.0 * log10(fabs(argValue)));
 
         printf("Unknown function: %s\n", funcName);
-        return 0;
+        return quantity_plain(0);
     }
  
-    if (*expr == '-') { expr++; return -parse_factor(); }
-    if (*expr == '+') { expr++; return  parse_factor(); }
+    if (*expr == '-')
+    {
+        expr++;
+        result       = parse_q_factor();
+        result.value = -result.value;
+        return result;
+    }
+    if (*expr == '+') { expr++; return parse_q_factor(); }
  
-    result = strtod(expr, &parseEnd);
+    result = quantity_plain(strtod(expr, &parseEnd));
     expr   = parseEnd;
 
     return result;
 }
  
 /*************************************************************
- * Function:    parse_power
+ * Function:    parse_q_factor
  * Input:       void — reads from the global cursor expr
- * Output:      double — the value of a base^exponent expression at expr
+ * Output:      Quantity — an operand with its unit, if one follows it
+ * Description: Reads an operand, then an optional [unit].  Binding the unit
+ *              this tightly is what makes 10[ft]^2 the square of ten feet.
+ **************************************************************/
+Quantity parse_q_factor()
+{
+    Quantity    result = parse_q_operand();
+    const char *scan   = expr;
+    char        haveText[UNIT_TEXT_LEN], wantText[UNIT_TEXT_LEN];
+    Unit        unit;
+
+    while (isspace(*scan)) scan++;
+    if (*scan != '[') return result;
+
+    expr = unit_read_bracket(scan, &unit);
+    if (unit_error) return result;
+
+    /* $d[m] when $d is already in feet: convert it, or overrule it?
+       Better to ask than to be confidently wrong. */
+    if (!unit_is_plain(&result.unit))
+    {
+        unit_fail("That already has a unit, [%s]. To convert it, end the line with: to [%s]",
+                  unit_to_text(&result.unit, haveText, sizeof(haveText)),
+                  unit_to_text(&unit, wantText, sizeof(wantText)));
+        return result;
+    }
+    result.unit = unit;
+    return result;
+}
+
+/*************************************************************
+ * Function:    parse_q_power
+ * Input:       void — reads from the global cursor expr
+ * Output:      Quantity — the value of a base^exponent expression at expr
  * Description: Handles the right-associative '^' exponentiation operator at
- *              higher precedence than '*' and '/'.  Calls parse_factor() for
+ *              higher precedence than '*' and '/'.  Calls parse_q_factor() for
  *              the base, then recurses into itself for the exponent so that
  *              2^3^2 evaluates as 2^(3^2) = 512, matching math convention.
  *              Advances expr past all consumed characters.
  **************************************************************/
-double parse_power()
+Quantity parse_q_power()
 {
-    double base = parse_factor();
+    Quantity base = parse_q_factor();
     while (isspace(*expr)) expr++;
     if (*expr == '^')
     {
         expr++;
-        double exp = parse_power();   /* right-associative: recurse */
-        return pow(base, exp);
+        Quantity power = parse_q_power();   /* right-associative: recurse */
+        return quantity_pow(base, quantity_need_plain(power, "A power"));
     }
     return base;
 }
 
 /*************************************************************
- * Function:    parse_term
+ * Function:    parse_q_term
  * Input:       void — reads from the global cursor expr
- * Output:      double — the value of the multiplicative sub-expression at expr
+ * Output:      Quantity — the value of the multiplicative sub-expression at expr
  * Description: Handles left-associative '*' and '/' operators at medium
- *              precedence by repeatedly calling parse_power() for each operand.
+ *              precedence by repeatedly calling parse_q_power() for each operand.
  *              Advances expr past all consumed characters.
  **************************************************************/
-double parse_term()
+Quantity parse_q_term()
 {
-    double result;
-    char   operatorChar;
-    double rightOperand;
+    Quantity result;
+    char     operatorChar;
+    Quantity rightOperand;
  
-    result = parse_power();
+    result = parse_q_power();
     while (isspace(*expr)) expr++;
     while (*expr == '*' || *expr == '/')
     {
         operatorChar = *expr++;
-        rightOperand = parse_power();
-        result = (operatorChar == '*') ? result * rightOperand
-                                       : result / rightOperand;
+        rightOperand = parse_q_power();
+        result = (operatorChar == '*') ? quantity_mul(result, rightOperand)
+                                       : quantity_div(result, rightOperand);
         while (isspace(*expr)) expr++;
     }
 
@@ -361,27 +495,27 @@ double parse_term()
 }
  
 /*************************************************************
- * Function:    parse_expression
+ * Function:    parse_q_expression
  * Input:       void — reads from the global cursor expr
- * Output:      double — the value of the additive sub-expression at expr
+ * Output:      Quantity — the value of the additive sub-expression at expr
  * Description: Handles left-associative '+' and '-' operators at the lowest
- *              arithmetic precedence by repeatedly calling parse_term() for
+ *              arithmetic precedence by repeatedly calling parse_q_term() for
  *              each operand.  Advances expr past all consumed characters.
  **************************************************************/
-double parse_expression()
+Quantity parse_q_expression()
 {
-    double result;
-    char   operatorChar;
-    double rightOperand;
+    Quantity result;
+    char     operatorChar;
+    Quantity rightOperand;
  
-    result = parse_term();
+    result = parse_q_term();
     while (isspace(*expr)) expr++;
     while (*expr == '+' || *expr == '-')
     {
         operatorChar = *expr++;
-        rightOperand = parse_term();
-        result = (operatorChar == '+') ? result + rightOperand
-                                       : result - rightOperand;
+        rightOperand = parse_q_term();
+        result = (operatorChar == '+') ? quantity_add(result, rightOperand)
+                                       : quantity_sub(result, rightOperand);
         while (isspace(*expr)) expr++;
     }
 
@@ -395,7 +529,7 @@ double parse_expression()
 Matrix *parse_mat_expr();
  
 /*************************************************************
- * Function:    parse_mat_primary
+ * Function:    parse_mat_operand
  * Input:       void — reads from the global cursor expr
  * Output:      Matrix* — a newly allocated matrix, or NULL on parse error
  * Description: Handles the highest-precedence matrix operands: bracket literals
@@ -404,7 +538,7 @@ Matrix *parse_mat_expr();
  *              (transpose, inv, scale).  Returns a caller-owned Matrix* on
  *              success or NULL on any parse or dimension error.
  **************************************************************/
-Matrix *parse_mat_primary()
+Matrix *parse_mat_operand()
 {
     double      literalVals[1024];
     int         totalElems;
@@ -419,14 +553,14 @@ Matrix *parse_mat_primary()
     Matrix     *parsedMatrix;
     Matrix     *argMatrix;
     Matrix     *resultMatrix;
-    double      scaleValue;
+    Quantity    scaleValue;
  
     totalElems  = 0;
     rowCount    = 0;
     colsPerRow  = -1;
     colsThisRow = 0;
     charIdx     = 0;
-    scaleValue  = 0;
+    scaleValue  = quantity_plain(0);
     parsedMatrix  = NULL;
     argMatrix     = NULL;
     resultMatrix  = NULL;
@@ -457,6 +591,13 @@ Matrix *parse_mat_primary()
             if (*expr == ',') { expr++; continue; }
             elemVal = strtod(expr, &parseEnd);
             if (parseEnd == expr) { expr++; continue; }
+
+            /* [1[m] 2[m]]: one unit covers the whole matrix, so it goes outside. */
+            if (*parseEnd == '[')
+            {
+                unit_fail("Put the unit after the whole matrix, like [1 2 3][m].");
+                return NULL;
+            }
             if (totalElems < 1024) literalVals[totalElems++] = elemVal;
             colsThisRow++;
             expr = parseEnd;
@@ -533,6 +674,8 @@ Matrix *parse_mat_primary()
             if (*expr == ')') expr++;
             if (!argMatrix) return NULL;
             resultMatrix = mat_inv(argMatrix);
+            if (resultMatrix)
+                resultMatrix->unit = quantity_pow(quantity_of(1.0, &argMatrix->unit), -1.0).unit;
             mat_free(argMatrix);
             return resultMatrix;
         }
@@ -542,11 +685,15 @@ Matrix *parse_mat_primary()
             argMatrix = parse_mat_expr();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            scaleValue   = parse_expression();
+            scaleValue   = parse_q_expression();
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
             if (!argMatrix) return NULL;
-            resultMatrix = mat_scale(argMatrix, scaleValue);
+
+            /* Multiply the units once, then scale by whatever that came to. */
+            scaleValue   = quantity_mul(quantity_of(1.0, &argMatrix->unit), scaleValue);
+            resultMatrix = mat_scale(argMatrix, scaleValue.value);
+            resultMatrix->unit = scaleValue.unit;
             mat_free(argMatrix);
             return resultMatrix;
         }
@@ -560,10 +707,20 @@ Matrix *parse_mat_primary()
             argMatrix = parse_mat_expr();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            topCount = parse_expression();
+            topCount = quantity_need_plain(parse_q_expression(), "The count in vtop()");
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
             if (!argMatrix) return NULL;
+
+            /* Values in one column and positions in the other: one unit cannot
+               honestly describe both. */
+            if (!unit_is_plain(&argMatrix->unit))
+            {
+                unit_fail("vtop() lists values beside their positions, so it can't keep a unit. "
+                          "Give it a plain list.");
+                mat_free(argMatrix);
+                return NULL;
+            }
 
             /* vf_top prints its own error and returns NULL if unhappy. */
             resultMatrix = vf_top(argMatrix, topCount);
@@ -574,23 +731,28 @@ Matrix *parse_mat_primary()
         /* ── vector generators ── */
         if (strcmp(funcName, "linspace") == 0)
         {
-            double lsA, lsB;
-            int    lsN;
-            lsA = parse_expression();
+            Quantity lsA, lsB;
+            int      lsN;
+            lsA = parse_q_expression();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            lsB = parse_expression();
+            lsB = parse_q_expression();
             while (isspace(*expr)) expr++;
             if (*expr == ',') expr++;
-            lsN = (int)parse_expression();
+            lsN = (int)quantity_need_plain(parse_q_expression(), "The count in linspace()");
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
-            return vf_linspace(lsA, lsB, lsN);
+
+            /* Both ends in the first one's unit, which the list then keeps. */
+            lsB          = quantity_match(lsB, &lsA, "compare");
+            resultMatrix = vf_linspace(lsA.value, lsB.value, lsN);
+            if (resultMatrix) resultMatrix->unit = lsA.unit;
+            return resultMatrix;
         }
 
         if (strcmp(funcName, "zeros") == 0)
         {
-            int zN = (int)parse_expression();
+            int zN = (int)quantity_need_plain(parse_q_expression(), "The count in zeros()");
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
             return vf_zeros(zN);
@@ -598,7 +760,7 @@ Matrix *parse_mat_primary()
 
         if (strcmp(funcName, "ones") == 0)
         {
-            int oN = (int)parse_expression();
+            int oN = (int)quantity_need_plain(parse_q_expression(), "The count in ones()");
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
             return vf_ones(oN);
@@ -631,6 +793,10 @@ Matrix *parse_mat_primary()
                 mat_free(argMatrix);
                 return NULL;
             }
+
+            /* Eigenvalues are in the matrix's unit; eigenvectors are pure
+               directions and have none. */
+            eigValues->unit = argMatrix->unit;
             mat_free(argMatrix);
 
             /* Hand back the one the caller wanted; discard the other. */
@@ -653,6 +819,83 @@ Matrix *parse_mat_primary()
     return NULL;
 }
  
+/*************************************************************
+ * Function:    parse_mat_primary
+ * Input:       void — reads from the global cursor expr
+ * Output:      Matrix* — an operand with its unit, or NULL on error
+ * Description: Reads a matrix operand, then an optional [unit] that covers
+ *              every element, as in [1 2; 3 4][m].
+ **************************************************************/
+Matrix *parse_mat_primary()
+{
+    Matrix     *result = parse_mat_operand();
+    const char *scan   = expr;
+    char        haveText[UNIT_TEXT_LEN], wantText[UNIT_TEXT_LEN];
+    Unit        unit;
+
+    while (isspace(*scan)) scan++;
+    if (!result || *scan != '[') return result;
+
+    expr = unit_read_bracket(scan, &unit);
+    if (!unit_error && !unit_is_plain(&result->unit))
+        unit_fail("That already has a unit, [%s]. To convert it, end the line with: to [%s]",
+                  unit_to_text(&result->unit, haveText, sizeof(haveText)),
+                  unit_to_text(&unit, wantText, sizeof(wantText)));
+    if (unit_error) { mat_free(result); return NULL; }
+
+    result->unit = unit;
+    return result;
+}
+
+/*************************************************************
+ * Function:    mat_mul_units
+ * Input:       left, right (const Matrix*) — operands, in that order
+ * Output:      Matrix* — caller-owned product with its unit, or NULL on error
+ * Description: mat_mul() does the numbers.  The units multiply once for the
+ *              whole matrix, along with any conversion between them.
+ **************************************************************/
+static Matrix *mat_mul_units(const Matrix *left, const Matrix *right)
+{
+    Matrix  *result = mat_mul(left, right);
+    Quantity unit;
+    int      elemIdx;
+
+    if (!result || (unit_is_plain(&left->unit) && unit_is_plain(&right->unit))) return result;
+
+    unit = quantity_mul(quantity_of(1.0, &left->unit), quantity_of(1.0, &right->unit));
+    for (elemIdx = 0; elemIdx < result->rows * result->cols; elemIdx++)
+        result->data[elemIdx] *= unit.value;
+    result->unit = unit.unit;
+    return result;
+}
+
+/*************************************************************
+ * Function:    mat_sum_units
+ * Input:       left, right  (const Matrix*) — operands, in that order
+ *              operatorChar (char)          — '+' or '-'
+ * Output:      Matrix* — caller-owned result with its unit, or NULL on error
+ * Description: mat_add() and mat_sub() check the shapes and do plain numbers.
+ *              With units, each pair goes through the same rules as scalars.
+ **************************************************************/
+static Matrix *mat_sum_units(const Matrix *left, const Matrix *right, char operatorChar)
+{
+    Matrix  *result = (operatorChar == '+') ? mat_add(left, right) : mat_sub(left, right);
+    Quantity a, b;
+    int      elemIdx;
+
+    if (!result || (unit_is_plain(&left->unit) && unit_is_plain(&right->unit))) return result;
+
+    for (elemIdx = 0; elemIdx < result->rows * result->cols && !unit_error; elemIdx++)
+    {
+        a = quantity_of(left->data[elemIdx],  &left->unit);
+        b = quantity_of(right->data[elemIdx], &right->unit);
+        a = (operatorChar == '+') ? quantity_add(a, b) : quantity_sub(a, b);
+        result->data[elemIdx] = a.value;
+        result->unit          = a.unit;
+    }
+    return result;
+}
+
 /*************************************************************
  * Function:    parse_mat_term
  * Input:       void — reads from the global cursor expr
@@ -678,7 +921,7 @@ Matrix *parse_mat_term()
     {
         expr++;
         rightMatrix  = parse_mat_primary();
-        tempMatrix   = (resultMatrix && rightMatrix) ? mat_mul(resultMatrix, rightMatrix) : NULL;
+        tempMatrix   = (resultMatrix && rightMatrix) ? mat_mul_units(resultMatrix, rightMatrix) : NULL;
         mat_free(resultMatrix);
         mat_free(rightMatrix);
         resultMatrix = tempMatrix;
@@ -717,8 +960,7 @@ Matrix *parse_mat_expr()
         rightMatrix  = parse_mat_term();
         tempMatrix   = NULL;
         if (resultMatrix && rightMatrix)
-            tempMatrix = (operatorChar == '+') ? mat_add(resultMatrix, rightMatrix)
-                                               : mat_sub(resultMatrix, rightMatrix);
+            tempMatrix = mat_sum_units(resultMatrix, rightMatrix, operatorChar);
         mat_free(resultMatrix);
         mat_free(rightMatrix);
         resultMatrix = tempMatrix;
@@ -754,7 +996,7 @@ static int is_vector_to_scalar(const char *name)
  * Input:       s (const char*) — the expression string to scan
  * Output:      int — 1 if the expression involves matrix operands, 0 otherwise
  * Description: Scans the expression string for indicators that the expression
- *              involves matrices: a '[' literal, a $name that resolves to a
+ *              involves matrices: a '[' literal (but not a [unit]), a $name that resolves to a
  *              known matrix variable, or a matrix function keyword
  *              (transpose, inv, scale).
  *              Arguments of vector -> scalar functions are skipped, because
@@ -767,10 +1009,19 @@ int is_matrix_context(const char *s)
     char varName[32] = {};
     char keyword[16] = {};
     int  charIdx = 0;
+    const char *lineStart = s;
  
     while (*s)
     {
-        if (*s == '[') return 1;
+        if (*s == '[')
+        {
+            if (!unit_bracket_here(lineStart, s)) return 1;
+
+            /* A unit: step over it, so its letters are not read as names. */
+            while (*s && *s != ']') s++;
+            if (*s) s++;
+            continue;
+        }
         if (*s == '$')
         {
             s++;
@@ -820,22 +1071,26 @@ int is_matrix_context(const char *s)
 }
  
 /*************************************************************
- * Function:    parse_comparison
+ * Function:    parse_q_comparison
  * Input:       void — reads from the global cursor expr
- * Output:      double — 1.0 if the comparison is true, 0.0 if false,
+ * Output:      Quantity — 1.0 if the comparison is true, 0.0 if false,
  *              or the numeric result if no comparison operator is present
  * Description: Handles all six comparison operators (==, !=, <, >, <=, >=)
  *              at the lowest precedence level, above parse_expression.
  *              Two-character operators are checked before single-character ones
  *              to prevent '<' consuming the first character of '<='.
- *              Floating-point equality uses an epsilon of 1e-9.
+ *              Floating-point equality uses an epsilon of 1e-9; with units
+ *              that is relative, so 1[nm] and 2[nm] stay different.
  *              This is the top-level entry point for all scalar parsing.
  **************************************************************/
-double parse_comparison()
+Quantity parse_q_comparison()
 {
-    double result = parse_expression();
-    double rightOperand = 0;
-    int    operatorCode = 0;
+    Quantity left = parse_q_expression();
+    Quantity right;
+    double   result;
+    double   rightOperand;
+    double   epsilon;
+    int      operatorCode = 0;
  
     while (isspace(*expr)) expr++;
 
@@ -850,21 +1105,129 @@ double parse_comparison()
         else if (expr[0] == '>')                   { operatorCode = 6; expr += 1; }
         else break;
  
-        rightOperand = parse_expression();
+        /* Put both sides in the same unit, or refuse to compare them. */
+        right        = quantity_match(parse_q_expression(), &left, "compare");
+        result       = left.value;
+        rightOperand = right.value;
+        epsilon      = unit_is_plain(&left.unit) ? 1e-9
+                     : 1e-9 * fmax(fabs(result), fabs(rightOperand)) + 1e-300;
 
         switch (operatorCode)
         {
-            case 1: result = (fabs(result - rightOperand) <  1e-9)                        ? 1.0 : 0.0; break; /* == */
-            case 2: result = (fabs(result - rightOperand) >= 1e-9)                        ? 1.0 : 0.0; break; /* != */
-            case 3: result = (result < rightOperand || fabs(result - rightOperand) < 1e-9) ? 1.0 : 0.0; break; /* <= */
-            case 4: result = (result > rightOperand || fabs(result - rightOperand) < 1e-9) ? 1.0 : 0.0; break; /* >= */
+            case 1: result = (fabs(result - rightOperand) <  epsilon)                        ? 1.0 : 0.0; break; /* == */
+            case 2: result = (fabs(result - rightOperand) >= epsilon)                        ? 1.0 : 0.0; break; /* != */
+            case 3: result = (result < rightOperand || fabs(result - rightOperand) < epsilon) ? 1.0 : 0.0; break; /* <= */
+            case 4: result = (result > rightOperand || fabs(result - rightOperand) < epsilon) ? 1.0 : 0.0; break; /* >= */
             case 5: result = (result < rightOperand)                                       ? 1.0 : 0.0; break; /* <  */
             case 6: result = (result > rightOperand)                                       ? 1.0 : 0.0; break; /* >  */
         }
 
+        /* True and false have no unit. */
+        left = quantity_plain(result);
         while (isspace(*expr)) expr++;
     }
 
+    return left;
+}
+
+/*************************************************************
+ * Function:    parse_comparison
+ * Input:       void — reads from the global cursor expr
+ * Output:      double — the value of the expression at expr
+ * Description: For the commands, which work in plain numbers.  Settings with
+ *              units have been converted long before they get here, so a unit
+ *              turning up now is refused rather than quietly dropped.
+ **************************************************************/
+double parse_comparison()
+{
+    return quantity_need_plain(parse_q_comparison(), "This setting");
+}
+
+/*************************************************************
+ * Function:    parse_quantity
+ * Input:       cursor (const char**) — text to read; moved past what was used
+ * Output:      Quantity — its value and unit.  Check unit_error.
+ * Description: The scalar parser for code that has its own place in the text.
+ **************************************************************/
+Quantity parse_quantity(const char **cursor)
+{
+    Quantity result;
+
+    expr    = *cursor;
+    result  = parse_q_comparison();
+    *cursor = expr;
+    return result;
+}
+
+/*************************************************************
+ * Function:    parse_to_unit
+ * Input:       target (Unit*) — receives the unit wanted
+ * Output:      int — 1 if the line ends in "to [unit]", 0 if it does not.
+ *              Check unit_error.
+ **************************************************************/
+static int parse_to_unit(Unit *target)
+{
+    while (isspace(*expr)) expr++;
+    if (strncmp(expr, "to", 2) != 0 || isalnum(expr[2]) || expr[2] == '_') return 0;
+
+    expr += 2;
+    while (isspace(*expr)) expr++;
+    if (*expr != '[')
+    {
+        unit_fail("What should I convert it to? Put the unit in brackets, like: to [m]");
+        return 0;
+    }
+    expr = unit_read_bracket(expr, target);
+    if (unit_error) return 0;
+
+    /* It converts the whole line, so nothing may come after it. */
+    while (isspace(*expr)) expr++;
+    if (*expr) unit_fail("\"to\" has to come last on the line. Put the rest of the sum before it.");
+    return !unit_error;
+}
+
+/*************************************************************
+ * Function:    parse_scalar_line
+ * Input:       text (const char*) — a scalar expression, perhaps with "to [unit]"
+ * Output:      Quantity — the answer.  Check unit_error before using it.
+ **************************************************************/
+static Quantity parse_scalar_line(const char *text)
+{
+    Quantity result;
+    Unit     target;
+
+    expr   = text;
+    result = parse_q_comparison();
+    if (!unit_error && parse_to_unit(&target)) result = quantity_to(result, &target);
+    return result;
+}
+
+/*************************************************************
+ * Function:    parse_matrix_line
+ * Input:       text (const char*) — a matrix expression, perhaps with "to [unit]"
+ * Output:      Matrix* — caller-owned answer, or NULL if it failed or was refused
+ **************************************************************/
+static Matrix *parse_matrix_line(const char *text)
+{
+    Matrix  *result;
+    Quantity element;
+    Unit     target;
+    int      elemIdx;
+
+    expr   = text;
+    result = parse_mat_expr();
+
+    /* Convert element by element; the first refusal stops the lot. */
+    if (result && !unit_error && parse_to_unit(&target))
+    {
+        for (elemIdx = 0; elemIdx < result->rows * result->cols && !unit_error; elemIdx++)
+        {
+            element = quantity_to(quantity_of(result->data[elemIdx], &result->unit), &target);
+            result->data[elemIdx] = element.value;
+        }
+        result->unit = target;
+    }
+    if (unit_error) { mat_free(result); return NULL; }
     return result;
 }
  
@@ -1022,6 +1385,16 @@ void print_help()
         "  Scalar variables\n"
         "    $name = expr         assign\n"
         "    $name                use in an expression\n"
+        "\n"
+        "  Units\n"
+        "    10[ft] + 2[m]        a unit goes in brackets after a number\n"
+        "    $d = 50[mm]          variables keep theirs\n"
+        "    $d to [in]           convert the answer (always last on the line)\n"
+        "    sin(30[deg])         angles can have one too\n"
+        "    [1 2; 3 4][m]        one unit for a whole matrix\n"
+        "    darcy D=50[mm] ...   settings are converted for you\n"
+        "    units                list every unit, with examples such as km/hr\n"
+        "    units speed          list one kind (length, force, speed ...)\n"
         "\n"
         "  Matrix literals\n"
         "    [1 2 3; 4 5 6]       2x3 matrix  (';' separates rows)\n"
@@ -1220,6 +1593,7 @@ void print_help()
         "\n"        
         "  ── Shell Commands ────────────────────────────────────\n"
         "    ?                    show this help\n"
+        "    units                list the units\n"
         "    vars                 list scalar variables\n"
         "    mats                 list matrix variables\n"
         "    exit                 quit\n"
@@ -1251,7 +1625,12 @@ void list_vars()
         printf("\n  Scalar variables:\n");
 
         for (varNode = vars; varNode; varNode = varNode->next)
-            printf("    $%-20s = %g\n", varNode->name, varNode->value);
+        {
+            char     text[UNIT_TEXT_LEN];
+            Quantity q = quantity_of(varNode->value, &varNode->unit);
+
+            printf("    $%-20s = %s\n", varNode->name, quantity_to_text(&q, text, sizeof(text)));
+        }
 
         printf("\n");
     }
@@ -1301,14 +1680,17 @@ void list_mat_vars()
  **************************************************************/
 int main()
 {
-    char        inputLine[512] = {};
+    char        typedLine[512] = {};
+    char        inputLine[UNITARGS_LINE_LEN] = {};
     const char *trimmedLine = NULL;
     const char *equalSign = NULL;
     char        varName[32] = {};
     char       *nameEnd = NULL;
     const char *rhsStart = NULL;
     Matrix     *parsedMatrix = NULL;
-    double      scalarVal = 0;
+    Quantity    scalarVal;
+    Quantity    savedX;
+    char        answerText[UNIT_TEXT_LEN];
     const char *detStart = NULL;
 
     memset(varName, 0, sizeof(varName));
@@ -1316,9 +1698,14 @@ int main()
     printf("Math Shell (type '?' for help, 'exit' to quit)\n");
  
     while (printf("\x01< ") && fflush(stdout) == 0 &&
-           fgets(inputLine, sizeof(inputLine), stdin) &&
-           strncmp(inputLine, "exit", 4) != 0)
+           fgets(typedLine, sizeof(typedLine), stdin) &&
+           strncmp(typedLine, "exit", 4) != 0)
     {
+        /* ── Units in a command's settings become the plain numbers it
+              expects.  A refusal has already explained itself. ── */
+        unit_error = 0;
+        if (!unitargs_convert(typedLine, inputLine, sizeof(inputLine))) continue;
+
         /* ── Comments ── */
         trimmedLine = inputLine;
         while (isspace(*trimmedLine)) trimmedLine++;
@@ -1329,6 +1716,7 @@ int main()
         if (strncmp(inputLine, "version",     7) == 0)     { printf("parse %s\n", PARSE_VERSION);
     continue;
 }
+        if (strncmp(inputLine, "units",       5)  == 0)    { units_list(inputLine + 5);    continue; }
         if (strncmp(inputLine, "vars",        4)  == 0)    { list_vars();                  continue; }
         if (strncmp(inputLine, "mats",        4)  == 0)    { list_mat_vars();              continue; }
  
@@ -1361,7 +1749,18 @@ int main()
         if (strncmp(inputLine, "bode",        4)  == 0)    { run_bode(inputLine + 4);      continue; }
 
         /* ── Quantum mechanics ── */
-        if (strncmp(inputLine, "schrodinger", 11) == 0)    { run_schrodinger(inputLine + 11); continue; }
+        if (strncmp(inputLine, "schrodinger", 11) == 0)
+        {
+            /* It borrows $x and puts the number back; the unit is on us. */
+            if (var_has_unit("x"))
+            {
+                savedX = get_var_quantity("x");
+                run_schrodinger(inputLine + 11);
+                set_var_quantity("x", savedX);
+            }
+            else run_schrodinger(inputLine + 11);
+            continue;
+        }
 
         /* ── Astrodynamics ── */
         if (strncmp(inputLine, "asteroid",    8)  == 0)    { run_asteroid(inputLine + 8);  continue; }
@@ -1390,8 +1789,7 @@ int main()
 
             if (is_matrix_context(rhsStart))
             {
-                expr = rhsStart;
-                parsedMatrix = parse_mat_expr();
+                parsedMatrix = parse_matrix_line(rhsStart);
                 if (parsedMatrix)
                 {
                     set_mat_var(varName, parsedMatrix);
@@ -1400,10 +1798,12 @@ int main()
             }
             else
             {
-                expr      = rhsStart;
-                scalarVal = parse_comparison();
-                set_var(varName, scalarVal);
-                printf("$%s = %g\n", varName, scalarVal);
+                /* A refused calculation leaves the variable as it was. */
+                scalarVal = parse_scalar_line(rhsStart);
+                if (unit_error) continue;
+                set_var_quantity(varName, scalarVal);
+                printf("$%s = %s\n", varName,
+                       quantity_to_text(&scalarVal, answerText, sizeof(answerText)));
             }
             continue;
         }
@@ -1417,19 +1817,30 @@ int main()
             parsedMatrix = parse_mat_expr();
             while (isspace(*expr)) expr++;
             if (*expr == ')') expr++;
-            if (parsedMatrix) { printf("%g\n", mat_det(parsedMatrix)); mat_free(parsedMatrix); }
+            if (parsedMatrix)
+            {
+                Unit target;
+
+                /* An n x n determinant is a sum of products of n elements. */
+                scalarVal = quantity_pow(quantity_of(1.0, &parsedMatrix->unit), parsedMatrix->rows);
+                if (!unit_error) scalarVal.value = mat_det(parsedMatrix);
+                if (!unit_error && parse_to_unit(&target)) scalarVal = quantity_to(scalarVal, &target);
+                if (!unit_error)
+                    printf("%s\n", quantity_to_text(&scalarVal, answerText, sizeof(answerText)));
+                mat_free(parsedMatrix);
+            }
             continue;
         }
  
         /* ── Matrix or scalar expression ── */
         if (is_matrix_context(inputLine))
         {
-            expr = inputLine;
-            parsedMatrix = parse_mat_expr();
+            parsedMatrix = parse_matrix_line(inputLine);
             if (parsedMatrix) { mat_print(parsedMatrix, NULL); mat_free(parsedMatrix); }
         } else {
-            expr = inputLine;
-            printf("%g\n", parse_comparison());
+            scalarVal = parse_scalar_line(inputLine);
+            if (!unit_error)
+                printf("%s\n", quantity_to_text(&scalarVal, answerText, sizeof(answerText)));
         }
     }
 
