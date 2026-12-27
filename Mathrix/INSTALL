@@ -1,5 +1,8 @@
+The snap needs nothing extra: sudo snap install mathrix
+
 To manually install this application:
 
+> sudo apt install -y libmpfr6 libgmp10     (installs them, or updates them)
 > cp Mathrix /usr/bin
 > cp parse /usr/bin
 

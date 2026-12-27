@@ -28,6 +28,7 @@
 #include "mathfuncs.h"
 #include "units.h"
 #include "unitargs.h"
+#include "longmath.h"
 
 Variable   *vars = NULL;
 const char *expr;
@@ -56,6 +57,9 @@ void set_var_quantity(const char *name, Quantity q)
         {
             varNode->value = q.value;
             varNode->unit  = q.unit;
+
+            /* The long copy, if any, was of the old value. */
+            if (varNode->big) { long_free(varNode->big); varNode->big = NULL; }
             return;
         }
     }
@@ -64,6 +68,7 @@ void set_var_quantity(const char *name, Quantity q)
     newVar->name[31] = '\0';
     newVar->value    = q.value;
     newVar->unit     = q.unit;
+    newVar->big      = NULL;
     newVar->next     = vars;
     vars             = newVar;
 }
@@ -1165,7 +1170,7 @@ Quantity parse_quantity(const char **cursor)
  * Output:      int — 1 if the line ends in "to [unit]", 0 if it does not.
  *              Check unit_error.
  **************************************************************/
-static int parse_to_unit(Unit *target)
+int parse_to_unit(Unit *target)
 {
     while (isspace(*expr)) expr++;
     if (strncmp(expr, "to", 2) != 0 || isalnum(expr[2]) || expr[2] == '_') return 0;
@@ -1396,6 +1401,13 @@ void print_help()
         "    units                list every unit, with examples such as km/hr\n"
         "    units speed          list one kind (length, force, speed ...)\n"
         "\n"
+        "  Digits\n"
+        "    digits 10            how many digits to show (10 to start with)\n"
+        "    digits 50            above 15, work every formula out that far;\n"
+        "                         any size will do, but more digits take longer\n"
+        "    digits               show the setting\n"
+        "                         Commands such as darcy always work to 15.\n"
+        "\n"
         "  Matrix literals\n"
         "    [1 2 3; 4 5 6]       2x3 matrix  (';' separates rows)\n"
         "    [1, 2; 3, 4]         commas optional\n"
@@ -1622,6 +1634,8 @@ void list_vars()
  
     if (!vars) { 
         printf("  (no scalar variables defined)\n"); 
+    } else if (long_active()) {
+        long_list_vars();
     } else {
         printf("\n  Scalar variables:\n");
 
@@ -1651,6 +1665,8 @@ void list_mat_vars()
  
     if (!mat_vars) {
         printf("  (no matrix variables defined)\n"); 
+    } else if (long_active()) {
+        long_list_mats();
     } else {
         printf("\n  Matrix variables:\n");
         for (varNode = mat_vars; varNode; varNode = varNode->next)
@@ -1681,8 +1697,9 @@ void list_mat_vars()
  **************************************************************/
 int main()
 {
-    char        typedLine[512] = {};
-    char        inputLine[UNITARGS_LINE_LEN] = {};
+    static char typedLine[UNITARGS_LINE_LEN];   /* room for a number with */
+    static char inputLine[UNITARGS_LINE_LEN];   /* thousands of digits    */
+    LongStore  *savedLong = NULL;
     const char *trimmedLine = NULL;
     const char *equalSign = NULL;
     char        varName[32] = {};
@@ -1721,6 +1738,12 @@ int main()
         if (strncmp(inputLine, "vars",        4)  == 0)    { list_vars();                  continue; }
         if (strncmp(inputLine, "mats",        4)  == 0)    { list_mat_vars();              continue; }
  
+        if (strncmp(inputLine, "digits",      6)  == 0)    { digits_command(inputLine + 6); continue; }
+        if (strncmp(inputLine, "value",       5)  == 0)    { value_command(inputLine + 5); continue; }
+
+        /* Above 15 digits, the commands below need a word of warning. */
+        long_note_command(inputLine);
+ 
         /* ── Hydraulics ── */
         if (strncmp(inputLine, "manning",     7)  == 0)    { run_manning(inputLine + 7);   continue; }
  
@@ -1752,7 +1775,9 @@ int main()
         /* ── Quantum mechanics ── */
         if (strncmp(inputLine, "schrodinger", 11) == 0)
         {
-            /* It borrows $x and puts the number back; the unit is on us. */
+            /* It borrows $x and puts the number back; the unit, and any
+               digits past a double, are on us. */
+            savedLong = long_take("x");
             if (var_has_unit("x"))
             {
                 savedX = get_var_quantity("x");
@@ -1760,6 +1785,7 @@ int main()
                 set_var_quantity("x", savedX);
             }
             else run_schrodinger(inputLine + 11);
+            long_give("x", savedLong);
             continue;
         }
 
@@ -1772,6 +1798,10 @@ int main()
         if (strncmp(inputLine, "ifft",        4)  == 0)    { run_ifft(inputLine + 4);      continue; }
         if (strncmp(inputLine, "fft",         3)  == 0)    { run_fft (inputLine + 3);      continue; } 
         if (strncmp(inputLine, "dump",        4)  == 0)    { run_dump(inputLine + 4);      continue; } 
+
+        /* ── Everything from here on is a formula.  Above 15 digits the long
+              parser takes it; otherwise the FPU does, at full speed. ── */
+        if (long_active())                                 { long_line(inputLine);         continue; }
 
         /* ── Variable assignment: $name = rhs (but not $name == expr) ── */
 

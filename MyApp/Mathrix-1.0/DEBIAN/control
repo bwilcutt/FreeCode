@@ -3,6 +3,7 @@ Version: 1.0.0
 Section: utils
 Priority: optional
 Architecture: amd64
+Depends: libmpfr6 (>= 4.0.0), libgmp10
 Maintainer: Bryan Wilcutt <bwilcutt@yahoo.com>
 Description: Mathematical diagramming tool that uses an autonomous math
  parser called Parser.  This is an engineering solver and a fancy calculator!

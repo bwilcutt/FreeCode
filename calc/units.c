@@ -20,6 +20,7 @@
  *                   how people lose a factor of 6.28 and an afternoon.
  * ============================================================================= */
 #include "units.h"
+#include "longmath.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -775,14 +776,15 @@ char *unit_to_text(const Unit *u, char *out, int outLen)
 /*************************************************************
  * Function:    quantity_to_text
  * Input:       q (const Quantity*), out (char*), outLen (int)
- * Output:      char* — out, holding e.g. "16.5617[ft]" or plain "42"
+ * Output:      char* — out, holding e.g. "16.56167979[ft]" or plain "42"
+ * Description: Shows as many digits as the "digits" setting asks for.
  **************************************************************/
 char *quantity_to_text(const Quantity *q, char *out, int outLen)
 {
     char unitText[UNIT_TEXT_LEN];
 
-    if (unit_is_plain(&q->unit)) snprintf(out, (size_t)outLen, "%g", q->value);
-    else snprintf(out, (size_t)outLen, "%g[%s]", q->value,
+    if (unit_is_plain(&q->unit)) snprintf(out, (size_t)outLen, "%.*g", shown_digits(), q->value);
+    else snprintf(out, (size_t)outLen, "%.*g[%s]", shown_digits(), q->value,
                   unit_to_text(&q->unit, unitText, sizeof(unitText)));
     return out;
 }
@@ -883,6 +885,26 @@ Unit unit_of_change(const Unit *u)
         change.term[0].symbol = (short)find_symbol(
             (unitTable[u->term[0].symbol].flags & U_US) ? "degR" : "K");
     return change;
+}
+
+/*************************************************************
+ * Function:    unit_term_facts
+ * Input:       term  (const UnitTerm*)
+ *              facts (UnitFacts*) — receives what the tables say about it
+ * Output:      void
+ * Description: For the long parser, which needs the sizes but should not have
+ *              to know how the tables are laid out.
+ **************************************************************/
+void unit_term_facts(const UnitTerm *term, UnitFacts *facts)
+{
+    const UnitDef *def = &unitTable[term->symbol];
+
+    facts->symbol      = def->symbol;
+    facts->scale       = def->scale;
+    facts->prefixScale = prefixTable[term->prefix].scale;
+    facts->offset      = def->offset;
+    facts->angle       = def->angle;
+    facts->cycles      = def->cycles;
 }
 
 /*************************************************************

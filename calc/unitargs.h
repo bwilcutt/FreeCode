@@ -9,7 +9,7 @@
 #define UNITARGS_H
 
 /* Longest command line once its units have been converted. */
-#define UNITARGS_LINE_LEN 4096
+#define UNITARGS_LINE_LEN 65536
 
 extern int unit_bracket_here(const char *lineStart, const char *bracket);
 extern int unitargs_convert(const char *line, char *out, int outLen);

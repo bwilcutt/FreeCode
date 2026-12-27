@@ -11,6 +11,7 @@
                 "csv.c",
 				"dump.c",
                 "mathfuncs.c",
+                "longmath.c",
                 "units.c",
                 "unitargs.c",
                 "Algo/matrix.c",
@@ -42,7 +43,7 @@
                 "-I", "PipeMgr",
                 "-I", "..",
                 "-o", "parse",
-                "-lm"
+                "-lmpfr", "-lgmp", "-lm"
             ],
             "problemMatcher": ["$gcc"],
             "group": {

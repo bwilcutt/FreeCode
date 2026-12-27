@@ -7,6 +7,7 @@
 #include <math.h>
 #include <ctype.h>
 #include "units.h"
+#include "longmath.h"
 
 /* ═══════════════════════════════════════════════════════════
    MATRIX TYPE
@@ -17,6 +18,7 @@ typedef struct {
     int rows, cols;
     double *data;
     Unit unit;
+    LongStore *big;         /* all of their digits, or NULL: see longmath.h */
 } Matrix;
 
 typedef struct MatVar {

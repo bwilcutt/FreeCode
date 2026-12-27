@@ -716,19 +716,29 @@ static void on_cmd_activate(GtkEntry *entry, gpointer user_data)
 {
     AppState   *st  = app_state_get();
     const char *txt = gtk_editable_get_text(GTK_EDITABLE(entry));
-    char        cmd[512];
+    char       *cmd;
 
     if (!txt || txt[0] == '\0') return;
 
-    snprintf(cmd, sizeof(cmd), "%s\n", txt);
+    /* any length: a cut-off line would lose its newline, and parse
+       would wait politely for the rest of it for ever */
+    cmd = g_strdup_printf("%s\n", txt);
     app_output_append("< ");
     app_output_append(txt);
     app_output_append("\n");
 
-    if (pipe_transact(cmd, st->response_buf, RESPONSE_BUFSIZE))
+    if (pipe_ask(cmd, st->response_buf, RESPONSE_BUFSIZE))
+    {
         app_output_append(st->response_buf);
+
+        /* a full buffer means there was more: say so, rather than
+           let half a number pass for a whole one */
+        if (strlen(st->response_buf) == RESPONSE_BUFSIZE - 1)
+            app_output_append("\n(That answer is too long to show in full.)\n");
+    }
     else
         app_output_append("(no response — is parse running?)\n");
+    g_free(cmd);
 
     gtk_editable_set_text(GTK_EDITABLE(entry), "");
     app_status_set("Command sent: %s", txt);

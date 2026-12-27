@@ -2,6 +2,7 @@
 #define scalar_h
 
 #include "units.h"
+#include "longmath.h"
 
 /* ═══════════════════════════════════════════════════════════
    SCALAR VARIABLE STORE
@@ -12,6 +13,7 @@ typedef struct Variable {
     char name[32];
     double value;
     Unit unit;
+    LongStore *big;         /* all of its digits, or NULL: see longmath.h */
     struct Variable *next;
 } Variable;
 

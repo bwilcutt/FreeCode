@@ -7,6 +7,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <ctype.h>
 
 /* ═══════════════════════════════════════════════════════════
    INTERNAL STATE
@@ -180,18 +181,51 @@ int pipe_recv(char *buf, size_t buflen)
 }
 
 /*************************************************************
+ * Function:    pipe_ask
+ * Input:       cmd    (const char*) — command line (with '\n')
+ *              buf    (char*)       — destination buffer
+ *              buflen (size_t)      — capacity of buf
+ * Output:      int — 1 on success, 0 on error
+ * Description: Sends cmd exactly as it is and receives the
+ *              response.  For answers a person is going to read,
+ *              so they come back with the number of digits that
+ *              person asked for.
+ *************************************************************/
+int pipe_ask(const char *cmd, char *buf, size_t buflen)
+{
+    if (!pipe_send(cmd))        return 0;
+    if (!pipe_recv(buf, buflen)) return 0;
+    return 1;
+}
+
+/*************************************************************
  * Function:    pipe_transact
  * Input:       cmd    (const char*) — command line (with '\n')
  *              buf    (char*)       — destination buffer
  *              buflen (size_t)      — capacity of buf
  * Output:      int — 1 on success, 0 on error
- * Description: Sends cmd then receives the response in one call.
+ * Description: The one for code that wants to use the answer.
+ *              Asking for a lone variable, "$name", turns into
+ *              "value $name", which always gives every digit a
+ *              double has.  Otherwise "digits 3" would tidy up
+ *              the user's screen and quietly bend every graph.
  *************************************************************/
 int pipe_transact(const char *cmd, char *buf, size_t buflen)
 {
-    if (!pipe_send(cmd))        return 0;
-    if (!pipe_recv(buf, buflen)) return 0;
-    return 1;
+    char        full[64];
+    const char *end = cmd + 1;
+
+    /* is this nothing but $name and a newline? */
+    if (cmd[0] == '$')
+    {
+        while (isalnum((unsigned char)*end) || *end == '_') end++;
+        if (end > cmd + 1 && strcmp(end, "\n") == 0 && strlen(cmd) + 7 < sizeof(full))
+        {
+            snprintf(full, sizeof(full), "value %s", cmd);
+            cmd = full;
+        }
+    }
+    return pipe_ask(cmd, buf, buflen);
 }
 
 /*************************************************************

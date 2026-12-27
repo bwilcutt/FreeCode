@@ -33,6 +33,7 @@ int pipe_open(const char *exe);
 int pipe_send(const char *cmd);
 int pipe_recv(char *buf, size_t buflen);
 int pipe_transact(const char *cmd, char *buf, size_t buflen);
+int pipe_ask(const char *cmd, char *buf, size_t buflen);
 void pipe_close(void);
 int pipe_alive(void);
 

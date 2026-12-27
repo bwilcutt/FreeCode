@@ -22,6 +22,7 @@ Matrix *mat_new(int rowCount, int colCount)
     newMatrix->cols = colCount;
     newMatrix->data = calloc(rowCount * colCount, sizeof(double));
     newMatrix->unit.count = 0;      /* plain numbers until told otherwise */
+    newMatrix->big = NULL;
     return newMatrix;
 }
  
@@ -35,6 +36,7 @@ Matrix *mat_new(int rowCount, int colCount)
 void mat_free(Matrix *matrix)
 {
     if (!matrix) return;
+    long_free(matrix->big);
     free(matrix->data);
     free(matrix);
 }
@@ -69,12 +71,22 @@ Matrix *mat_copy(const Matrix *srcMatrix)
  **************************************************************/
 void mat_print(const Matrix *matrix, const char *label)
 {
+    int  width = 10, digits = shown_digits();
+    char text[40];
+
+    /* Widest number first, so that the columns line up. */
+    for (int elemIdx = 0; elemIdx < matrix->rows * matrix->cols; elemIdx++)
+    {
+        int len = snprintf(text, sizeof(text), "%.*g", digits, matrix->data[elemIdx]);
+        if (len > width) width = len;
+    }
+
     if (label) printf("$%s =\n", label);
     for (int rowIdx = 0; rowIdx < matrix->rows; rowIdx++)
     {
         printf("  [");
         for (int colIdx = 0; colIdx < matrix->cols; colIdx++)
-            printf(" %10.4g", MAT(matrix, rowIdx, colIdx));
+            printf(" %*.*g", width, digits, MAT(matrix, rowIdx, colIdx));
         printf(" ]\n");
     }
 

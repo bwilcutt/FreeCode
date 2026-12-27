@@ -926,10 +926,14 @@ static void sg_update_animation(SchrodView *v)
     {
         v->lastFrame = 0;
         v->tickId    = gtk_widget_add_tick_callback(v->da, sg_tick, v, NULL);
+
+        /* have GTK clear da for us if the drawing area goes first */
+        g_object_add_weak_pointer(G_OBJECT(v->da), (gpointer *)&v->da);
     }
     else if (!want && v->tickId != 0)
     {
         gtk_widget_remove_tick_callback(v->da, v->tickId);
+        g_object_remove_weak_pointer(G_OBJECT(v->da), (gpointer *)&v->da);
         v->tickId = 0;
     }
 }
@@ -1094,7 +1098,14 @@ static void sg_on_destroy(GtkWidget *w, gpointer data)
     SchrodView *v = (SchrodView *)data;
 
     (void)w;
-    if (v->tickId) gtk_widget_remove_tick_callback(v->da, v->tickId);
+    /* When a window closes, GTK throws out the drawing area before it tells
+       us, and the tick goes with it.  Stopping it a second time means poking
+       a widget that has left the building, and that was a crash. */
+    if (v->tickId && v->da)
+    {
+        gtk_widget_remove_tick_callback(v->da, v->tickId);
+        g_object_remove_weak_pointer(G_OBJECT(v->da), (gpointer *)&v->da);
+    }
     sg_view_free(v);
 }
 

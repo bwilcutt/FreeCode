@@ -372,10 +372,14 @@ static void mg_update_animation(MgView *mv)
     {
         mv->lastFrame = 0;
         mv->tickId    = gtk_widget_add_tick_callback(mv->da, mg_tick, mv, NULL);
+
+        /* have GTK clear da for us if the drawing area goes first */
+        g_object_add_weak_pointer(G_OBJECT(mv->da), (gpointer *)&mv->da);
     }
     else if (!mv->playing && mv->tickId != 0)
     {
         gtk_widget_remove_tick_callback(mv->da, mv->tickId);
+        g_object_remove_weak_pointer(G_OBJECT(mv->da), (gpointer *)&mv->da);
         mv->tickId = 0;
     }
 }
@@ -387,7 +391,14 @@ static void mg_update_animation(MgView *mv)
  **************************************************************/
 void mg_stop(MgView *mv)
 {
-    if (mv->tickId) gtk_widget_remove_tick_callback(mv->da, mv->tickId);
+    /* When a window closes, GTK throws out the drawing area before it tells
+       us, and the tick goes with it.  Stopping it a second time means poking
+       a widget that has left the building, and that was a crash. */
+    if (mv->tickId && mv->da)
+    {
+        gtk_widget_remove_tick_callback(mv->da, mv->tickId);
+        g_object_remove_weak_pointer(G_OBJECT(mv->da), (gpointer *)&mv->da);
+    }
     mv->tickId = 0;
 }
 

@@ -600,7 +600,7 @@ static GraphReport *build_report(const ModuleDesc *desc)
         if (desc->outputs[i].is_vector) continue;
 
         snprintf(query, sizeof(query), "$%s\n", desc->outputs[i].var_name);
-        if (!pipe_transact(query, response, sizeof(response))) continue;
+        if (!pipe_ask(query, response, sizeof(response))) continue;
         if (strncmp(response, "Unknown", 7) == 0) continue;
 
         /* trim the newline parse ends every answer with */

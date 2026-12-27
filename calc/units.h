@@ -47,6 +47,16 @@ typedef struct {
     Unit   unit;
 } Quantity;
 
+/* What the unit table knows about one symbol. */
+typedef struct {
+    const char *symbol;         /* without its prefix                      */
+    double      scale;          /* how many SI units it is                 */
+    double      prefixScale;    /* 1000 for k, 1 for no prefix             */
+    double      offset;         /* degC and degF: where zero sits          */
+    double      angle;          /* 1 for radians and friends               */
+    double      cycles;         /* 1 for Hz                                */
+} UnitFacts;
+
 /* ── errors ──
    A refusal prints one plain-English line and raises this flag.  The caller
    checks it before printing or storing an answer. */
@@ -71,6 +81,7 @@ extern Quantity quantity_to(Quantity q, const Unit *target);
 extern Quantity quantity_match(Quantity q, const Quantity *like, const char *verb);
 extern int      unit_is_reading(const Unit *unit);
 extern Unit     unit_of_change(const Unit *unit);
+extern void     unit_term_facts(const UnitTerm *term, UnitFacts *facts);
 
 /* ── arithmetic ── */
 extern Quantity quantity_add(Quantity a, Quantity b);

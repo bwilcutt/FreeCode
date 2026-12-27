@@ -64,11 +64,15 @@ parts:
   parse:
     plugin: nil
     source: calc                         # ~/FreeCode/calc
-    build-packages: [gcc]
+    build-packages: [gcc, libmpfr-dev]   # libmpfr-dev brings libgmp-dev
     override-build: |
       # every .c in calc/ and calc/Algo/ — PipeMgr/ is left
       # out on purpose: it's the client side, plus a test main()
-      gcc -O2 -I. -IAlgo -o parse *.c Algo/*.c -lm
+      #
+      # MPFR and GMP do the long math ("digits 50").  They are built
+      # into parse, so the snap has no extra libraries to go looking for.
+      gcc -O2 -I. -IAlgo -o parse *.c Algo/*.c \
+          -Wl,-Bstatic -lmpfr -lgmp -Wl,-Bdynamic -lm
       install -D -m 0755 parse "$CRAFT_PART_INSTALL/bin/parse"
 
   mathrix:
