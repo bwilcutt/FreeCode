@@ -22,6 +22,8 @@
 #include "stepper_graph.h"
 #include "nbody_graph.h"
 #include "bode_graph.h"
+#include "chem_graph.h"
+#include "chem_lab_graph.h"
 #include "asteroid_lookup.h"
 #include "pipe_mgr.h"
 
@@ -368,6 +370,11 @@ static void open_plot(const ModuleDesc *desc)
     else if (desc->plot_type == PLOT_STEPPER)   graph_window_open_stepper();
     else if (desc->plot_type == PLOT_NBODY)     graph_window_open_nbody();
     else if (desc->plot_type == PLOT_BODE)      graph_window_open_bode();
+    else if (desc->plot_type == PLOT_CHEM)      graph_window_open_chem();
+    else if (desc->plot_type == PLOT_PHASE)     graph_window_open_phase();
+    else if (desc->plot_type == PLOT_SPECTRUM)  graph_window_open_spectrum();
+    else if (desc->plot_type == PLOT_ATOM)      graph_window_open_atomic();
+    else if (desc->plot_type == PLOT_PERIODIC)  graph_window_open_periodic();
     else                                        graph_window_open(desc);
 
     /* no window opened (e.g. no data)?  don't let the report wander

@@ -95,7 +95,12 @@ typedef enum
     PLOT_BLDC,
     PLOT_STEPPER,
     PLOT_NBODY,
-    PLOT_BODE
+    PLOT_BODE,
+    PLOT_CHEM,
+    PLOT_PHASE,
+    PLOT_SPECTRUM,
+    PLOT_ATOM,
+    PLOT_PERIODIC
 } PlotType;
 
 /* ═══════════════════════════════════════════════════════════

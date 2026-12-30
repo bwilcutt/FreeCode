@@ -148,6 +148,7 @@ void graph_window_open(const ModuleDesc *desc)
     GraphData *gd;
     int        i;
     const char *y_label = "value";
+    const char *x_label = "Sample";
 
     if (!desc || !desc->has_plot) return;
 
@@ -161,16 +162,17 @@ void graph_window_open(const ModuleDesc *desc)
 
     /* find the Y axis label from the output descriptor */
     for (i = 0; i < desc->n_outputs; i++)
+    {
         if (strcmp(desc->outputs[i].plot_role, "y") == 0)
-        {
             y_label = desc->outputs[i].label;
-            break;
-        }
+        if (strcmp(desc->outputs[i].plot_role, "x") == 0)
+            x_label = desc->outputs[i].label;
+    }
 
     graph_window_open_vars(
         desc->plot_title ? desc->plot_title : desc->label,
         desc->plot_type,
-        "Sample",
+        x_label,
         y_label,
         gd->x_data,
         gd->y_data,
@@ -338,6 +340,32 @@ void graph_window_open_vars(const char   *title,
  *              a double array, and returns it wrapped in a
  *              GraphData struct with auto-generated X values.
  *************************************************************/
+/* Fill gd->x_data from the module output with plot_role "x", if one is
+   present.  If not, keep the auto-generated 0,1,2,... values. */
+static void fetch_module_x(const ModuleDesc *desc, GraphData *gd)
+{
+    AppState   *st = app_state_get();
+    const char *x_var = NULL;
+    char        cmd[128];
+    double     *x_data;
+    int         i, n = 0;
+
+    for (i = 0; i < desc->n_outputs; i++)
+        if (strcmp(desc->outputs[i].plot_role, "x") == 0)
+        {
+            x_var = desc->outputs[i].var_name;
+            break;
+        }
+    if (!x_var || !gd->x_data) return;
+
+    snprintf(cmd, sizeof(cmd), "dump $%s\n", x_var);
+    if (!pipe_transact(cmd, st->response_buf, RESPONSE_BUFSIZE)) return;
+    x_data = parse_vector_response(st->response_buf, &n);
+    if (!x_data) return;
+    for (i = 0; i < gd->n && i < n; i++) gd->x_data[i] = x_data[i];
+    g_free(x_data);
+}
+
 static GraphData *fetch_module_data(const ModuleDesc *desc)
 {
     AppState   *st = app_state_get();
@@ -371,6 +399,7 @@ static GraphData *fetch_module_data(const ModuleDesc *desc)
             gd->y_data = y_data;
             gd->x_data = g_new(double, n);
             for (i = 0; i < n; i++) gd->x_data[i] = (double)i;
+            fetch_module_x(desc, gd);
             return gd;
         }
         g_free(y_data);
@@ -426,6 +455,7 @@ static GraphData *fetch_module_data(const ModuleDesc *desc)
                             gd->x_data = g_new(double, n);
                             for (i = 0; i < n; i++)
                                 gd->x_data[i] = (double)i;
+                            fetch_module_x(desc, gd);
                             return gd;
                         }
                         g_free(y_data);

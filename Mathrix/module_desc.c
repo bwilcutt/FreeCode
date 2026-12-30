@@ -23,6 +23,15 @@ static const char *step_prof_choices[]  = { "trap", "scurve", NULL };
 static const char *nbody_body_choices[] = { "none", "sun", "mercury", "venus", "earth", "moon",
                                             "mars", "jupiter", "saturn", "uranus", "neptune",
                                             "pluto", "asteroid", NULL };
+static const char *chem_action_choices[] = { "draw", "rings", "path",
+                                             "substructure", "canonical", "map", NULL };
+static const char *chem_acid_choices[]   = { "strong", "weak", NULL };
+static const char *chem_base_choices[]   = { "strong", "weak", NULL };
+static const char *chem_yesno_choices[]  = { "no", "yes", NULL };
+static const char *chem_phase_choices[]  = { "water", "co2", NULL };
+static const char *chem_spec_choices[]   = { "mass", "ir", "nmr", NULL };
+static const char *chem_prop_choices[]   = { "electronegativity", "atomic_number", NULL };
+static const char *chem_kin_choices[]    = { "0", "1", "2", NULL };
 
 /* ═══════════════════════════════════════════════════════════
    DESCRIPTOR TABLE
@@ -974,6 +983,258 @@ const ModuleDesc modules[] =
         },
         1,
         1, PLOT_LINE, "IFFT — Recovered Signal"
+    },
+
+    /* ── Chemistry graph tools ─────────────────────────────── */
+    {
+        "chem",
+        "Chemistry Graph",
+        "Chemistry",
+        "Molecule graph tools: draw, SSSR rings, shortest path, substructure "
+        "search, canonical labels and atom mapping",
+        {
+            { "smiles", "Molecule (SMILES)", "", PT_STRING, NULL, "c1ccccc1", 1,
+              "Molecule to draw, for example c1ccccc1 or CC(=O)O" },
+            { "action", "Action", "", PT_CHOICE, chem_action_choices, "draw", 0,
+              "draw, rings, path, substructure, canonical or map" },
+            { "query",  "Query (SMILES)", "", PT_STRING, NULL, NULL, 0,
+              "Second molecule for substructure or map" },
+            { "from",   "From atom", "", PT_SCALAR, NULL, "0", 0,
+              "Path start atom, counted from 0" },
+            { "to",     "To atom", "", PT_SCALAR, NULL, NULL, 0,
+              "Path end atom, counted from 0 (blank = last atom)" },
+        },
+        5,
+        {
+            { "chem_natoms",      "Atoms", "", 0, "" },
+            { "chem_nbonds",      "Bonds", "", 0, "" },
+            { "chem_nrings",      "Rings (SSSR)", "", 0, "" },
+            { "chem_path_len",    "Path atoms", "", 0, "" },
+            { "chem_match_count", "Substructure matches", "", 0, "" },
+            { "chem_map_size",    "Mapped atoms", "", 0, "" },
+        },
+        6,
+        1, PLOT_CHEM, "Chemistry Graph"
+    },
+
+    /* ── Titration curve ───────────────────────────────────── */
+    {
+        "titration",
+        "Titration Curve",
+        "Chemistry",
+        "pH against added base volume for a monoprotic strong or weak acid and base",
+        {
+            { "acid", "Acid", "", PT_CHOICE, chem_acid_choices, "weak", 0,
+              "strong or weak monoprotic acid" },
+            { "base", "Base", "", PT_CHOICE, chem_base_choices, "strong", 0,
+              "strong or weak monoprotic base" },
+            { "Ca", "Acid concentration", "mol/L", PT_SCALAR, NULL, "0.1", 0,
+              "Starting concentration of the acid" },
+            { "Cb", "Base concentration", "mol/L", PT_SCALAR, NULL, "0.1", 0,
+              "Concentration of the titrant base" },
+            { "Va", "Acid volume", "mL", PT_SCALAR, NULL, "25", 0,
+              "Volume of acid in the flask" },
+            { "Ka", "Acid Ka", "", PT_SCALAR, NULL, "1.8e-5", 0,
+              "Acid dissociation constant, used for a weak acid" },
+            { "Kb", "Base Kb", "", PT_SCALAR, NULL, "1.8e-5", 0,
+              "Base dissociation constant, used for a weak base" },
+            { "Vmax", "Maximum base volume", "mL", PT_SCALAR, NULL, "50", 0,
+              "Curve runs from 0 to this added volume" },
+        },
+        8,
+        {
+            { "tit_V", "Base volume", "mL", 1, "x" },
+            { "tit_pH", "pH", "", 1, "y" },
+            { "tit_equiv", "Equivalence volume", "mL", 0, "" },
+        },
+        3,
+        1, PLOT_LINE, "Titration Curve"
+    },
+
+    /* ── Kinetics ──────────────────────────────────────────── */
+    {
+        "kinetics",
+        "Kinetics",
+        "Chemistry",
+        "Concentration against time for zero, first or second order reaction",
+        {
+            { "order", "Reaction order", "", PT_CHOICE, chem_kin_choices, "1", 0,
+              "0, 1 or 2" },
+            { "k", "Rate constant", "", PT_SCALAR, NULL, "0.1", 0,
+              "Units depend on order; keep consistent with concentration" },
+            { "C0", "Starting concentration", "mol/L", PT_SCALAR, NULL, "1", 0,
+              "Concentration at time zero" },
+            { "tmax", "End time", "s", PT_SCALAR, NULL, "10", 0,
+              "How long the curve runs" },
+        },
+        4,
+        {
+            { "kin_t", "Time", "s", 1, "x" },
+            { "kin_C", "Concentration", "mol/L", 1, "y" },
+            { "kin_half", "Half-life", "s", 0, "" },
+        },
+        3,
+        1, PLOT_LINE, "Kinetics — Concentration vs Time"
+    },
+
+    /* ── Reaction energy profile ───────────────────────────── */
+    {
+        "reaction",
+        "Reaction Energy Diagram",
+        "Chemistry",
+        "Energy against reaction progress with an activation barrier",
+        {
+            { "Ea", "Activation energy", "kJ/mol", PT_SCALAR, NULL, "50", 0,
+              "Forward barrier from reactants to transition state" },
+            { "dH", "Reaction enthalpy", "kJ/mol", PT_SCALAR, NULL, "-20", 0,
+              "Negative for exothermic, positive for endothermic" },
+            { "catalyst", "Catalyst", "", PT_CHOICE, chem_yesno_choices, "no", 0,
+              "yes lowers the barrier to 60 percent" },
+        },
+        3,
+        {
+            { "rxn_s", "Reaction progress", "", 1, "x" },
+            { "rxn_E", "Energy", "kJ/mol", 1, "y" },
+            { "rxn_Ea", "Activation energy used", "kJ/mol", 0, "" },
+        },
+        3,
+        1, PLOT_LINE, "Reaction Energy Diagram"
+    },
+
+    /* ── Maxwell-Boltzmann ─────────────────────────────────── */
+    {
+        "maxwell",
+        "Maxwell-Boltzmann Speed",
+        "Chemistry",
+        "Molecular speed distribution at a chosen temperature and molar mass",
+        {
+            { "T", "Temperature", "K", PT_SCALAR, NULL, "298.15", 0,
+              "Absolute temperature" },
+            { "M", "Molar mass", "g/mol", PT_SCALAR, NULL, "28.97", 0,
+              "Molar mass of the gas" },
+        },
+        2,
+        {
+            { "max_v", "Speed", "m/s", 1, "x" },
+            { "max_f", "Probability density", "s/m", 1, "y" },
+            { "max_vp", "Most probable speed", "m/s", 0, "" },
+            { "max_vrms", "RMS speed", "m/s", 0, "" },
+        },
+        4,
+        1, PLOT_LINE, "Maxwell-Boltzmann Speed Distribution"
+    },
+
+    /* ── Phase diagram ─────────────────────────────────────── */
+    {
+        "phase",
+        "Phase Diagram",
+        "Chemistry",
+        "Pressure against temperature with solid, liquid and gas regions",
+        {
+            { "substance", "Substance", "", PT_CHOICE, chem_phase_choices, "water", 0,
+              "water or carbon dioxide" },
+        },
+        1,
+        {
+            { "phase_Tt", "Triple point T", "K", 0, "" },
+            { "phase_Pt", "Triple point P", "Pa", 0, "" },
+            { "phase_Tc", "Critical T", "K", 0, "" },
+            { "phase_Pc", "Critical P", "Pa", 0, "" },
+        },
+        4,
+        1, PLOT_PHASE, "Phase Diagram"
+    },
+
+    /* ── Electrochemistry ──────────────────────────────────── */
+    {
+        "electrochem",
+        "Electrochemistry (Nernst)",
+        "Chemistry",
+        "Cell potential from the Nernst equation as reaction quotient changes",
+        {
+            { "E0", "Standard potential", "V", PT_SCALAR, NULL, "1.10", 0,
+              "Standard cell potential" },
+            { "n", "Electrons", "", PT_SCALAR, NULL, "2", 0,
+              "Number of electrons transferred" },
+            { "T", "Temperature", "K", PT_SCALAR, NULL, "298.15", 0,
+              "Absolute temperature" },
+            { "logQmin", "log10 Q start", "", PT_SCALAR, NULL, "-6", 0,
+              "Lowest reaction quotient on the curve" },
+            { "logQmax", "log10 Q end", "", PT_SCALAR, NULL, "6", 0,
+              "Highest reaction quotient on the curve" },
+        },
+        5,
+        {
+            { "ec_logQ", "log10(Q)", "", 1, "x" },
+            { "ec_E", "Cell potential", "V", 1, "y" },
+            { "ec_slope", "RT/nF", "V", 0, "" },
+        },
+        3,
+        1, PLOT_LINE, "Electrochemical Cell — Nernst Equation"
+    },
+
+    /* ── Spectrum ──────────────────────────────────────────── */
+    {
+        "spectrum",
+        "Spectrum",
+        "Chemistry",
+        "Stick spectrum from comma-separated peak positions and heights",
+        {
+            { "kind", "Spectrum kind", "", PT_CHOICE, chem_spec_choices, "mass", 0,
+              "mass, ir or nmr; sets the axis label" },
+            { "peaks", "Peak positions", "", PT_STRING, NULL, "15,29,45,77,105", 1,
+              "Comma-separated positions, for example 15,29,45" },
+            { "heights", "Peak heights", "", PT_STRING, NULL, "10,25,15,100,60", 0,
+              "Comma-separated heights, same order as peaks" },
+        },
+        3,
+        {
+            { "spec_x", "Peak position", "", 1, "x" },
+            { "spec_y", "Intensity", "", 1, "y" },
+            { "spec_n", "Peaks", "", 0, "" },
+        },
+        3,
+        1, PLOT_SPECTRUM, "Spectrum"
+    },
+
+    /* ── Atomic electron shells ────────────────────────────── */
+    {
+        "atomic",
+        "Atomic Electron Shells",
+        "Chemistry",
+        "Nucleus and electron shell diagram for atomic number Z",
+        {
+            { "Z", "Atomic number", "", PT_SCALAR, NULL, "6", 1,
+              "Element atomic number from 1 to 54" },
+        },
+        1,
+        {
+            { "atom_Z", "Atomic number", "", 0, "" },
+            { "atom_nshells", "Shells", "", 0, "" },
+            { "atom_shells", "Electrons per shell", "", 1, "" },
+        },
+        3,
+        1, PLOT_ATOM, "Atomic Electron Shells"
+    },
+
+    /* ── Periodic table heatmap ────────────────────────────── */
+    {
+        "periodic",
+        "Periodic Table Heatmap",
+        "Chemistry",
+        "Periodic table colored by electronegativity or atomic number",
+        {
+            { "property", "Property", "", PT_CHOICE, chem_prop_choices, "electronegativity", 0,
+              "electronegativity or atomic_number" },
+        },
+        1,
+        {
+            { "periodic_prop", "Property code", "", 0, "" },
+            { "periodic_max", "Largest value", "", 0, "" },
+            { "periodic_val", "Heatmap grid", "", 1, "" },
+        },
+        3,
+        1, PLOT_PERIODIC, "Periodic Table Heatmap"
     },
 
     /* ── terminator ─────────────────────────────────────────── */
