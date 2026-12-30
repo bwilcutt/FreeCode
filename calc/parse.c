@@ -16,6 +16,8 @@
 #include "bldc.h"
 #include "stepper.h"
 #include "bode.h"
+#include "chem.h"
+#include "chem_lab.h"
 #include "csv.h"
 #include "fft.h"
 #include "asteroid.h"
@@ -1551,6 +1553,26 @@ void print_help()
         "              $bode_dm, $bode_ms, $bode_bw, $bode_peak\n"
         "    -> traces $bode_f, $bode_mag, $bode_phase, $bode_re, $bode_im, $bode_cl\n"
         "\n"
+        "  ── Chemistry ─────────────────────────────────────────\n"
+        "  Chemistry graph tools  (math here, drawing in Mathrix)\n"
+        "    chem smiles=<SMILES> [action=draw|rings|path|substructure|canonical|map]\n"
+        "         [query=<SMILES>] [from=<atom>] [to=<atom>]\n"
+        "    chem ?               full usage\n"
+        "    -> stores $chem_natoms, $chem_nbonds, $chem_nrings, $chem_mode\n"
+        "    -> drawing data $chem_info, $chem_bonds, $chem_xy, $chem_ring_bond\n"
+        "    -> results $chem_path, $chem_match, $chem_rank, $chem_map\n"
+        "\n"
+        "  Chemistry lab graphics\n"
+        "    titration [acid=strong|weak] [base=strong|weak] [Ca= Cb= Va= Ka= Kb= Vmax=]\n"
+        "    kinetics  [order=0|1|2] [k= C0= tmax=]\n"
+        "    reaction  [Ea= dH= catalyst=no|yes]\n"
+        "    maxwell   [T= M=]\n"
+        "    phase     [substance=water|co2]\n"
+        "    electrochem [E0= n= T= logQmin= logQmax=]\n"
+        "    spectrum  [kind=mass|ir|nmr] [peaks=1,2,3] [heights=10,20,30]\n"
+        "    atomic    [Z=<>]\n"
+        "    periodic  [property=electronegativity|atomic_number]\n"
+        "\n"
         "  ── Quantum Mechanics ─────────────────────────────────\n"
         "  Schrodinger Equation  (1D bound states; settings separated by commas)\n"
         "    schrodinger V=<preset|formula in $x>, [xmin=<>], [xmax=<>], [n=<>]\n"
@@ -1771,6 +1793,18 @@ int main()
         if (strncmp(inputLine, "bldc",        4)  == 0)    { run_bldc(inputLine + 4);      continue; }
         if (strncmp(inputLine, "stepper",     7)  == 0)    { run_stepper(inputLine + 7);   continue; }
         if (strncmp(inputLine, "bode",        4)  == 0)    { run_bode(inputLine + 4);      continue; }
+
+        /* ── Chemistry graph tools ── */
+        if (strncmp(inputLine, "chem",        4)  == 0)    { run_chem(inputLine + 4);        continue; }
+        if (strncmp(inputLine, "titration",   9)  == 0)    { run_titration(inputLine + 9);   continue; }
+        if (strncmp(inputLine, "kinetics",    8)  == 0)    { run_kinetics(inputLine + 8);    continue; }
+        if (strncmp(inputLine, "reaction",    8)  == 0)    { run_reaction(inputLine + 8);    continue; }
+        if (strncmp(inputLine, "maxwell",     7)  == 0)    { run_maxwell(inputLine + 7);     continue; }
+        if (strncmp(inputLine, "phase",       5)  == 0)    { run_phase(inputLine + 5);       continue; }
+        if (strncmp(inputLine, "electrochem", 11) == 0)    { run_electrochem(inputLine + 11);continue; }
+        if (strncmp(inputLine, "spectrum",    8)  == 0)    { run_spectrum(inputLine + 8);    continue; }
+        if (strncmp(inputLine, "atomic",      6)  == 0)    { run_atomic(inputLine + 6);      continue; }
+        if (strncmp(inputLine, "periodic",    8)  == 0)    { run_periodic(inputLine + 8);    continue; }
 
         /* ── Quantum mechanics ── */
         if (strncmp(inputLine, "schrodinger", 11) == 0)
